@@ -57,7 +57,17 @@ class LoginController extends Controller
         RateLimiter::clear($key);
         $request->session()->regenerate();
 
-        return redirect()->route($request->user()->isStaff() ? 'staff.index' : 'dashboard');
+        $user = $request->user();
+
+        if ($user->isStaff()) {
+            // スタッフは共用の端末で使うので、ログイン状態は保持しない
+            return redirect()->route('staff.index');
+        }
+
+        // 参加者は、ログアウトするまでログイン状態を保つ（RegisterController と同じ理由）
+        Auth::login($user, remember: true);
+
+        return redirect()->route('dashboard');
     }
 
     public function destroy(Request $request): RedirectResponse

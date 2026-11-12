@@ -9,6 +9,7 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Services\ReservationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 /**
@@ -96,6 +97,36 @@ class HttpTest extends TestCase
 
         $this->post('/logout')->assertRedirect(route('login'));
         $this->assertGuest();
+    }
+
+    public function test_参加者はログイン状態が保持されスタッフは保持されない(): void
+    {
+        $cookie = Auth::guard()->getRecallerName();
+
+        // 登録したとき
+        $this->post('/register', $this->registration())->assertCookie($cookie);
+        $this->post('/logout');
+
+        // ログインしたとき
+        $this->post('/login', ['nickname' => 'たろう', 'password' => 'test-pass-123'])->assertCookie($cookie);
+        $this->assertNotNull(User::where('nickname', 'たろう')->value('remember_token'));
+        $this->post('/logout');
+
+        // スタッフ
+        User::factory()->staff()->create(['nickname' => 'staff01', 'password' => 'test-staff-pass-1']);
+        $this->post('/login', ['nickname' => 'staff01', 'password' => 'test-staff-pass-1'])
+            ->assertRedirect(route('staff.index'))
+            ->assertCookieMissing($cookie);
+    }
+
+    public function test_保持の有効期間は3日間(): void
+    {
+        $this->freezeTime();
+
+        $cookie = $this->post('/register', $this->registration())
+            ->getCookie(Auth::guard()->getRecallerName());
+
+        $this->assertSame(now()->addDays(3)->getTimestamp(), $cookie->getExpiresTime());
     }
 
     public function test_ログインを5回まちがえると一時的にロックされる(): void

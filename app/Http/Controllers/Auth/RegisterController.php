@@ -69,7 +69,9 @@ class RegisterController extends Controller
                 ->withErrors(['ticket' => $e->getMessage()]);
         }
 
-        Auth::login($user);
+        // remember: true = ブラウザを閉じたり時間がたったりしても、ログイン状態を保つ。
+        // 待っているあいだにログアウトされて、整理券が見られなくなるのを防ぐ。
+        Auth::login($user, remember: true);
         // ログイン前後でセッションIDを変える（セッション固定攻撃の対策）
         $request->session()->regenerate();
 
