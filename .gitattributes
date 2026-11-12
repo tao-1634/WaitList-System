@@ -9,3 +9,6 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# Dockerの起動スクリプトは、Windowsでcloneしても改行コードをLFのままにする
+*.sh text eol=lf

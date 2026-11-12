@@ -4,7 +4,7 @@
 
 - 開催日: 2026-12-18（金）・19（土）
 - 構成: Laravel 12 ＋ MySQL、画面は Blade ＋ Tailwind CSS
-- 必要なもの: PHP 8.2以上、Composer、MySQL、Node.js（Tailwindのビルド用）
+- 開発環境: Docker（PHP 8.3・MySQL 8.0・Node.js 22）。手順は下の「Dockerで動かす」
 - 設計書: Notionの「学園祭 / 【外部設計書】整理券発行（予約）システム」が原本。このリポジトリには設計書を置かない。
 
 ## できること
@@ -22,60 +22,84 @@
 2. GitHub Desktopの `File > Clone repository` でこのリポジトリを手元にコピー（clone）する。
 3. [CONTRIBUTING.md](CONTRIBUTING.md) を読む。
 
-## ローカル環境の立ち上げ
+## Dockerで動かす（Windows）
 
-授業のDocker環境（PHP 8.2）のコンテナの中で、cloneしたフォルダに移動してから、上から順に実行する。
+必要なのは [Docker Desktop](https://www.docker.com/products/docker-desktop/) と GitHub Desktop だけ。PHPやMySQLを自分のPCに入れる必要はない。
 
-```bash
-composer install
-```
+用語:
 
-```bash
-cp .env.example .env
-```
+- **イメージ**: コンテナの設計図。PHPやMySQLが入った状態をひとまとめにしたもの。
+- **コンテナ**: イメージから作った、実際に動いている環境。このプロジェクトでは `app`（PHP・Composer・Node.js）と `mysql`（データベース）の2つが動く。
+- **compose.yml**: 「どのコンテナを、どんな設定で動かすか」を書いたファイル。
 
-```bash
-php artisan key:generate
-```
+### 初回だけやること
 
-`.env` を開いて、`DB_HOST` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` を自分のDockerのMySQLに合わせる。そのあと:
-
-```bash
-php artisan migrate
-```
+1. Docker Desktop を起動する（左下が緑色の「Engine running」になるまで待つ）。
+2. GitHub Desktop でこのリポジトリをcloneして、`Current Branch` から動かしたいブランチを選ぶ。
+3. GitHub Desktop のメニュー `Repository > Open in Command Prompt` を選ぶ。黒い画面（コマンドを打つ画面）が、このフォルダで開く。
+4. 設定ファイルのひな形をコピーする。
 
 ```bash
-npm install
+copy .env.example .env
 ```
+
+5. `.env` をメモ帳で開く。
 
 ```bash
-npm run build
+notepad .env
 ```
+
+6. `DB_PASSWORD=` の右に、自分で決めたパスワード（半角英数字）を書いて保存する。これは自分のPCの中だけで使うDBのパスワード。**`.env` は人に渡さない・コミットしない**（`.gitignore` で除外済み）。
+
+7. コンテナを作って起動する。
 
 ```bash
-php artisan serve --host=0.0.0.0
+docker compose up -d --build
 ```
 
-ブラウザで http://localhost:8000 を開いて、登録画面が出ればOK。
+8. 準備の進み具合を見る。初回はライブラリの取得があるので、5〜10分かかることがある。
 
-- Node.jsがコンテナに入っていない場合は、`npm install` と `npm run build` だけ自分のPC側で実行すればよい（`public/build` フォルダができれば成功）。
-- 画面（Blade・CSS・JS）を書き換えたら、もう一度 `npm run build` を実行する。`npm run dev` を動かしておくと、保存するたびに自動で反映される。
+```bash
+docker compose logs -f app
+```
+
+`準備ができました` と出たら完了。`Ctrl + C` でログの表示を止める（コンテナは動いたまま）。
+
+9. ブラウザで http://localhost:8000 を開いて、登録画面が出ればOK。
 
 ### スタッフのアカウントを作る
 
 ```bash
-php artisan staff:create
+docker compose exec app php artisan staff:create
 ```
 
 ニックネームとパスワード（12文字以上）を聞かれるので入力する。作ったアカウントでログインすると、店舗画面に移動する。
 
-### テストを実行する
+### ふだん使うコマンド
 
-```bash
-php artisan test
-```
+`docker compose exec app ○○` は、「`app` コンテナの中で ○○ を実行する」という意味。
+
+| やりたいこと | コマンド |
+|---|---|
+| 起動する | `docker compose up -d` |
+| 止める | `docker compose down` |
+| ログを見る | `docker compose logs -f app` |
+| テストを実行する | `docker compose exec app php artisan test` |
+| 画面（Blade・CSS・JS）の変更を反映する | `docker compose exec app npm run build` |
+| `.env` の変更を反映する | `docker compose restart app` |
+| DBを空にして作り直す（**全データが消える**） | `docker compose exec app php artisan migrate:fresh` |
 
 テストはメモリ上のSQLiteで動くので、MySQLの中身は変わらない。
+
+### うまくいかないとき
+
+| 症状 | 対処 |
+|---|---|
+| `DB_PASSWORD に、自分で決めたパスワードを入れてください` と出る | 手順4〜6ができていない。`.env` があるか、`DB_PASSWORD=` の右が空でないかを確認する |
+| `port is already allocated`（8000番が使用中）と出る | `.env` に `APP_PORT=8080` を足して `docker compose up -d` し直す。URLは http://localhost:8080 になる |
+| 登録画面でエラーになり、ログに `Access denied` と出る | 初回の起動後に `DB_PASSWORD` を変えた場合に起きる。`docker compose down -v` でDBごと消してから（**全データが消える**）、`docker compose up -d` し直す |
+| `docker` コマンドが見つからない／つながらない | Docker Desktop が起動しているか確認する |
+| 画面の見た目が崩れている | `docker compose exec app npm run build` を実行する |
 
 ## 設定（当日に変える数字）
 
@@ -101,6 +125,7 @@ php artisan test
 | `database/migrations/` | テーブル定義 |
 | `resources/views/` | 画面（Blade） |
 | `resources/js/` | 待ち組数の自動更新、カウントダウン、QRの読み取り |
+| `compose.yml`、`docker/` | 開発用のDocker構成 |
 | `tests/Feature/` | 自動テスト。「どう動くのが正しいか」の一覧としても読める |
 
 ### 外部設計書から変えたところ
