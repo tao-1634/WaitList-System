@@ -19,8 +19,34 @@
 ## 最初にやること（全員）
 
 1. [GitHub Desktop](https://desktop.github.com/) をインストールして、GitHubアカウントでサインインする。
-2. GitHub Desktopの `File > Clone repository` でこのリポジトリを手元にコピー（clone）する。
+2. このリポジトリを手元にコピー（clone）する。手順は下の「cloneのしかた」。
 3. [CONTRIBUTING.md](CONTRIBUTING.md) を読む。
+
+### cloneのしかた（GitHub Desktop）
+
+1. メニューの `File > Clone repository` を開いて、`URL` タブを選ぶ。
+2. 上の欄に、このリポジトリのURLを入れる。
+
+```
+https://github.com/tao-1634/WaitList-System.git
+```
+
+3. **保存先（Local path）を、OneDriveの外に変える。** 初期値は `C:\Users\（ユーザー名）\OneDrive\ドキュメント\GitHub\...` になっていることが多い。「Choose...」を押して、次のようなフォルダを選ぶ（`GitHub` フォルダがなければ、右クリック →「新規作成」→「フォルダー」で作る）。
+
+```
+C:\Users\（ユーザー名）\GitHub\WaitList-System
+```
+
+4. 「Clone」を押す。
+5. 上の `Current Branch` を押して、動かしたいブランチを選ぶ。`main` にまだコードが入っていない場合は、作業中のブランチ（例: `feature/claude-ticket-system`）を選ぶ。
+
+保存先をOneDriveの外にする理由:
+
+- **OneDriveが大量のファイルを同期しようとする。** Laravelを動かすと、`vendor` と `node_modules` に数万個のファイルができる。OneDrive（Microsoftのクラウド同期フォルダ）がそれを全部アップロードしようとして、PCが重くなったり、同期エラーが出たりする。
+- **Dockerの動作が不安定になることがある。** OneDriveには、ファイルの実体をクラウドに置いて、必要なときだけダウンロードする機能がある。Dockerがファイルを読むときに、これと相性が悪い場合がある。
+- **パスに日本語（ドキュメント）が入る。** 開発ツールの中には、日本語を含むパスでエラーになるものがある。
+
+すでにOneDriveの中にcloneしてしまった場合は、GitHub Desktopを閉じてから、フォルダごと上の場所に移動する。そのあとGitHub Desktopを開き、「見つからない」と表示されたリポジトリで「Locate...」を押して、移動先のフォルダを選ぶ。
 
 ## Dockerで動かす（Windows）
 
@@ -35,7 +61,7 @@
 ### 初回だけやること
 
 1. Docker Desktop を起動する（左下が緑色の「Engine running」になるまで待つ）。
-2. GitHub Desktop でこのリポジトリをcloneして、`Current Branch` から動かしたいブランチを選ぶ。
+2. GitHub Desktop でこのリポジトリをcloneして、`Current Branch` から動かしたいブランチを選ぶ（上の「cloneのしかた」を参照。**保存先はOneDriveの外にする**）。
 3. GitHub Desktop のメニュー `Repository > Open in Command Prompt` を選ぶ。黒い画面（コマンドを打つ画面）が、このフォルダで開く。
 4. 設定ファイルのひな形をコピーする。
 
@@ -99,6 +125,7 @@ docker compose exec app php artisan staff:create
 | `port is already allocated`（8000番が使用中）と出る | `.env` に `APP_PORT=8080` を足して `docker compose up -d` し直す。URLは http://localhost:8080 になる |
 | 登録画面でエラーになり、ログに `Access denied` と出る | 初回の起動後に `DB_PASSWORD` を変えた場合に起きる。`docker compose down -v` でDBごと消してから（**全データが消える**）、`docker compose up -d` し直す |
 | `docker` コマンドが見つからない／つながらない | Docker Desktop が起動しているか確認する |
+| 起動がとても遅い、ファイルの同期エラーが出る | フォルダがOneDriveの中にないか確認する（上の「cloneのしかた」を参照） |
 | 画面の見た目が崩れている | `docker compose exec app npm run build` を実行する |
 
 ## 設定（当日に変える数字）
