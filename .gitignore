@@ -1,0 +1,31 @@
+# 秘密情報（絶対にコミットしない）
+.env
+.env.backup
+.env.production
+/auth.json
+/storage/*.key
+
+# 自動生成されるもの（composer install / npm install で復元できる）
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/pail
+
+# キャッシュ・ログ
+*.log
+.phpunit.result.cache
+/.phpunit.cache
+
+# エディタ・OSのファイル
+/.idea
+/.vscode
+/.fleet
+/.nova
+/.zed
+.phpactor.json
+.DS_Store
+Thumbs.db
+Homestead.json
+Homestead.yaml
