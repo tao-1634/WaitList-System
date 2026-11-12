@@ -27,9 +27,25 @@ if (root) {
         result.classList.add(ok ? 'bg-emerald-600' : 'bg-rose-600');
         resultMessage.textContent = message;
         resultDetail.textContent = detail;
+        result.scrollIntoView({ block: 'start', behavior: 'smooth' });
 
         clearTimeout(hideTimer);
-        hideTimer = setTimeout(() => result.classList.add('hidden'), 4000);
+
+        if (ok) {
+            // 成功したらカメラを止めて、結果を出したままにする。
+            // （カメラの映像が動き続けていると、成功したのかどうかがわかりにくいため）
+            // 次のお客様を読むときは、もう一度ボタンを押す。
+            if (stream) stopCamera();
+            cameraButton.textContent = '次のお客様を読み取る';
+        } else {
+            // 失敗のときは、すぐ読み直せるようにカメラは動かしたまま。表示は4秒で消す。
+            hideTimer = setTimeout(hideResult, 4000);
+        }
+    }
+
+    function hideResult() {
+        clearTimeout(hideTimer);
+        result.classList.add('hidden');
     }
 
     async function checkIn(code) {
@@ -101,6 +117,9 @@ if (root) {
             cameraNote.textContent = 'この環境ではカメラを使えません（HTTPSのページで開いてください）。下の入力欄を使ってください。';
             return;
         }
+
+        // 前のお客様の結果を消してから、次の読み取りを始める
+        hideResult();
 
         try {
             // QRを読むライブラリは、カメラを使うときにだけ読み込む
