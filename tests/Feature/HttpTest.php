@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\GameType;
+use App\Enums\ReservationStatus;
+use App\Enums\UserRole;
+use App\Models\Reservation;
+use App\Models\User;
+use App\Services\ReservationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 画面（HTTP）まわりのテスト。ログイン・権限・入力チェックなど。
+ */
+class HttpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** @return array<string, mixed> */
+    private function registration(array $override = []): array
+    {
+        return array_merge([
+            'nickname' => 'たろう',
+            'password' => 'test-pass-123',
+            'password_confirmation' => 'test-pass-123',
+            'game_type' => 'darts',
+            'party_size' => 2,
+        ], $override);
+    }
+
+    public function test_トップページは未ログインなら登録画面へ移動する(): void
+    {
+        $this->get('/')->assertRedirect(route('register'));
+        $this->get('/register')->assertOk()->assertSee('整理券を受け取る');
+        $this->get('/login')->assertOk();
+    }
+
+    public function test_登録すると同時に整理券が発行されログイン状態になる(): void
+    {
+        $this->post('/register', $this->registration())->assertRedirect(route('dashboard'));
+
+        $user = User::where('nickname', 'たろう')->firstOrFail();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame(UserRole::Guest, $user->role);
+        $this->assertSame(40, strlen($user->qr_token));
+        $this->assertNotSame('test-pass-123', $user->password); // ハッシュ化されている
+
+        $reservation = $user->activeReservation()->firstOrFail();
+        $this->assertSame(GameType::Darts, $reservation->game_type);
+        $this->assertSame(2, $reservation->party_size);
+
+        $this->get('/dashboard')->assertOk()->assertSee('整理番号')->assertSee('<svg', false);
+    }
+
+    public function test_登録の入力チェック(): void
+    {
+        User::factory()->create(['nickname' => 'たろう']);
+
+        $this->post('/register', $this->registration())->assertSessionHasErrors('nickname');
+        $this->post('/register', $this->registration(['nickname' => '<script>']))->assertSessionHasErrors('nickname');
+        $this->post('/register', $this->registration(['nickname' => 'a', 'password' => 'short', 'password_confirmation' => 'short']))->assertSessionHasErrors('password');
+        $this->post('/register', $this->registration(['nickname' => 'b', 'game_type' => 'golf']))->assertSessionHasErrors('game_type');
+        $this->post('/register', $this->registration(['nickname' => 'c', 'party_size' => 99]))->assertSessionHasErrors('party_size');
+
+        $this->assertSame(1, User::count());
+    }
+
+    public function test_登録でroleを送ってもスタッフにはなれない(): void
+    {
+        $this->post('/register', $this->registration(['role' => 'staff']));
+
+        $this->assertSame(UserRole::Guest, User::where('nickname', 'たろう')->firstOrFail()->role);
+    }
+
+    public function test_受付時間外に登録するとアカウントも作られない(): void
+    {
+        config(['ticket.reception.always_open' => false, 'ticket.reception.periods' => []]);
+
+        $this->post('/register', $this->registration())->assertSessionHasErrors('ticket');
+
+        $this->assertSame(0, User::count());
+        $this->assertGuest();
+    }
+
+    public function test_ログインとログアウト(): void
+    {
+        $user = User::factory()->create(['nickname' => 'hanako', 'password' => 'test-pass-123']);
+
+        $this->post('/login', ['nickname' => 'hanako', 'password' => 'wrong-password'])->assertSessionHasErrors('nickname');
+        $this->assertGuest();
+
+        $this->post('/login', ['nickname' => 'hanako', 'password' => 'test-pass-123'])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($user);
+
+        $this->post('/logout')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    public function test_ログインを5回まちがえると一時的にロックされる(): void
+    {
+        User::factory()->create(['nickname' => 'hanako', 'password' => 'test-pass-123']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['nickname' => 'hanako', 'password' => 'wrong-password']);
+        }
+
+        // 正しいパスワードでも、ロック中は入れない
+        $this->post('/login', ['nickname' => 'hanako', 'password' => 'test-pass-123'])->assertSessionHasErrors('nickname');
+        $this->assertGuest();
+
+        $this->travel(61)->seconds();
+        $this->post('/login', ['nickname' => 'hanako', 'password' => 'test-pass-123'])->assertRedirect(route('dashboard'));
+    }
+
+    public function test_未ログインでは参加者画面も店舗画面も開けない(): void
+    {
+        $this->get('/dashboard')->assertRedirect(route('login'));
+        $this->get('/staff')->assertRedirect(route('login'));
+        $this->post('/staff/call/darts')->assertRedirect(route('login'));
+    }
+
+    public function test_参加者は店舗画面を開けず操作もできない(): void
+    {
+        $guest = User::factory()->create();
+        app(ReservationService::class)->create($guest, GameType::Darts, 1);
+
+        $this->actingAs($guest);
+        $this->get('/staff')->assertForbidden();
+        $this->get('/staff/board')->assertForbidden();
+        $this->get('/staff/scan')->assertForbidden();
+        $this->post('/staff/call/darts')->assertForbidden();
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertForbidden();
+
+        $this->assertSame(ReservationStatus::Reserved, $guest->activeReservation()->first()->status);
+    }
+
+    public function test_参加者の発行と取り消しと状態の取得(): void
+    {
+        $this->actingAs($user = User::factory()->create());
+
+        $this->get('/dashboard/status')->assertOk()->assertExactJson(['status' => null, 'waiting_ahead' => null]);
+
+        $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 3])->assertRedirect(route('dashboard'));
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+
+        // 2枚目は取れない
+        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        $this->assertSame(1, Reservation::count());
+
+        $this->post('/reservations/cancel')->assertRedirect(route('dashboard'));
+        $this->assertSame(ReservationStatus::Cancel, $user->reservations()->first()->status);
+        $this->get('/dashboard')->assertOk()->assertSee('取り消しました');
+    }
+
+    public function test_店舗スタッフの一連の操作(): void
+    {
+        $guest = User::factory()->create(['nickname' => 'じろう']);
+        $reservation = app(ReservationService::class)->create($guest, GameType::Darts, 2);
+
+        $this->actingAs(User::factory()->staff()->create());
+
+        // スタッフが参加者画面を開くと、店舗画面へ移動する
+        $this->get('/dashboard')->assertRedirect(route('staff.index'));
+
+        $this->get('/staff')->assertOk()->assertSee('じろう様');
+        $this->get('/staff/scan')->assertOk();
+
+        // 呼び出す前に読み取るとエラー
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false, 'message' => '呼び出し中ではありません。']);
+
+        $this->post('/staff/call/darts')->assertRedirect(route('staff.index'))->assertSessionHas('status');
+        $this->assertSame(ReservationStatus::Calling, $reservation->fresh()->status);
+
+        // 呼び出し中に、もう一度呼び出すとエラー
+        $this->post('/staff/call/darts')->assertSessionHasErrors('ticket');
+        // 存在しないゲームは 404
+        $this->post('/staff/call/golf')->assertNotFound();
+
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'message' => 'じろう様 いらっしゃいませ']);
+        $this->assertSame(ReservationStatus::Entering, $reservation->fresh()->status);
+
+        $this->get('/staff/board')->assertOk()->assertSee('退店');
+        $this->post("/staff/reservations/{$reservation->id}/checkout")->assertRedirect(route('staff.index'));
+        $this->assertSame(ReservationStatus::Leaving, $reservation->fresh()->status);
+    }
+
+    public function test_店舗スタッフが不在にできる(): void
+    {
+        $reservation = app(ReservationService::class)->create(User::factory()->create(), GameType::Darts, 1);
+        $this->actingAs(User::factory()->staff()->create());
+
+        $this->post('/staff/call/darts');
+        $this->post("/staff/reservations/{$reservation->id}/absent")->assertRedirect(route('staff.index'));
+
+        $this->assertSame(ReservationStatus::Absence, $reservation->fresh()->status);
+    }
+
+    public function test_スタッフ作成コマンド(): void
+    {
+        $this->artisan('staff:create')
+            ->expectsQuestion('スタッフのニックネーム（ログインID）', 'staff01')
+            ->expectsQuestion('パスワード（12文字以上。入力しても画面には表示されません）', 'test-staff-pass-1')
+            ->expectsQuestion('パスワード（確認）', 'test-staff-pass-1')
+            ->assertSuccessful();
+
+        $this->assertTrue(User::where('nickname', 'staff01')->firstOrFail()->isStaff());
+
+        // 短いパスワードは拒否される
+        $this->artisan('staff:create')
+            ->expectsQuestion('スタッフのニックネーム（ログインID）', 'staff02')
+            ->expectsQuestion('パスワード（12文字以上。入力しても画面には表示されません）', 'short')
+            ->expectsQuestion('パスワード（確認）', 'short')
+            ->assertFailed();
+
+        $this->assertSame(1, User::count());
+    }
+}

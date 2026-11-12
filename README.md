@@ -3,8 +3,18 @@
 2026年度 学園祭「ダーツ＆ビリヤード店」の整理券Web予約システム。
 
 - 開催日: 2026-12-18（金）・19（土）
-- 構成: Laravel（授業と同じバージョン: `ここに記入`）＋ MySQL
+- 構成: Laravel 12 ＋ MySQL、画面は Blade ＋ Tailwind CSS
+- 必要なもの: PHP 8.2以上、Composer、MySQL、Node.js（Tailwindのビルド用）
 - 設計書: Notionの「学園祭 / 【外部設計書】整理券発行（予約）システム」が原本。このリポジトリには設計書を置かない。
+
+## できること
+
+| 画面 | URL | 内容 |
+|---|---|---|
+| 登録（参加者） | `/register` | ニックネームとパスワードで登録し、同時に整理券を発行する |
+| マイページ（参加者） | `/dashboard` | 整理番号、待ち組数、会員証QR、呼び出しのカウントダウン、取り消し |
+| 店舗画面（スタッフ） | `/staff` | 待機列、次のお客様を呼び出す、不在にする、退店 |
+| 入店照合（スタッフ） | `/staff/scan` | 会員証QRの読み取り（カメラ／専用リーダー／整理番号の手入力） |
 
 ## 最初にやること（全員）
 
@@ -14,7 +24,7 @@
 
 ## ローカル環境の立ち上げ
 
-授業の環境（PHP、Composer、MySQL）が入っている前提。cloneしたフォルダでターミナルを開いて、上から順に実行する。
+授業のDocker環境（PHP 8.2）のコンテナの中で、cloneしたフォルダに移動してから、上から順に実行する。
 
 ```bash
 composer install
@@ -28,17 +38,104 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-`.env` を開いて、`DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` を自分の手元のMySQLに合わせる。そのあと:
+`.env` を開いて、`DB_HOST` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` を自分のDockerのMySQLに合わせる。そのあと:
 
 ```bash
 php artisan migrate
 ```
 
 ```bash
-php artisan serve
+npm install
 ```
 
-ブラウザで http://localhost:8000 を開いて表示されればOK。
+```bash
+npm run build
+```
+
+```bash
+php artisan serve --host=0.0.0.0
+```
+
+ブラウザで http://localhost:8000 を開いて、登録画面が出ればOK。
+
+- Node.jsがコンテナに入っていない場合は、`npm install` と `npm run build` だけ自分のPC側で実行すればよい（`public/build` フォルダができれば成功）。
+- 画面（Blade・CSS・JS）を書き換えたら、もう一度 `npm run build` を実行する。`npm run dev` を動かしておくと、保存するたびに自動で反映される。
+
+### スタッフのアカウントを作る
+
+```bash
+php artisan staff:create
+```
+
+ニックネームとパスワード（12文字以上）を聞かれるので入力する。作ったアカウントでログインすると、店舗画面に移動する。
+
+### テストを実行する
+
+```bash
+php artisan test
+```
+
+テストはメモリ上のSQLiteで動くので、MySQLの中身は変わらない。
+
+## 設定（当日に変える数字）
+
+[config/ticket.php](config/ticket.php) にまとめてある。
+
+| 項目 | 初期値 | 説明 |
+|---|---|---|
+| `tables` | ダーツ2・ビリヤード1 | 同時にプレイできる組数。`.env` の `TICKET_TABLES_DARTS` などでも変えられる |
+| `max_party_size` | 4 | 1組の人数の上限 |
+| `call_timeout_minutes` | 30 | 呼び出しから不在になるまでの分数 |
+| `reception.periods` | 12/18・19 の 10:00〜16:00（仮） | 予約を受け付ける時間帯。**時刻は仮の値なので、決まったら書き換える** |
+| `reception.always_open` | `false` | `.env` の `TICKET_RECEPTION_ALWAYS_OPEN=true` で、いつでも予約できる（開発用） |
+
+## コードの読み方
+
+| 場所 | 中身 |
+|---|---|
+| `routes/web.php` | URLと処理の対応表。まずここから読むと全体がわかる |
+| `app/Services/ReservationService.php` | **整理券のルールの本体**（発行・呼び出し・照合・退店・30分ルール） |
+| `app/Models/Reservation.php` | 予約のモデル。ステータスを変える `applyStatus()` がある |
+| `app/Enums/` | ステータスやゲーム種別の定義 |
+| `app/Http/Controllers/` | 画面ごとの処理。ルールは書かず、Serviceを呼ぶだけ |
+| `database/migrations/` | テーブル定義 |
+| `resources/views/` | 画面（Blade） |
+| `resources/js/` | 待ち組数の自動更新、カウントダウン、QRの読み取り |
+| `tests/Feature/` | 自動テスト。「どう動くのが正しいか」の一覧としても読める |
+
+### 外部設計書から変えたところ
+
+- `reservations.user_id` は、ニックネームの文字列ではなく `users.id`（数値）。ニックネームは `users.nickname` で重複禁止にしている。
+- 会員証QRの中身は、推測できないランダムな文字列（`users.qr_token`）。ニックネームやIDを入れると、他人のQRを自作できてしまうため。
+- 「1アカウント1予約」「callingはゲームごとに1組」は、画面だけでなくDBのUNIQUE制約でも守っている（`active_user_id` と `calling_game` の列）。2台の端末で同時に押されても二重にならない。
+- 30分の不在キャンセルは、cronを使わない。画面の表示や操作のたびに、`called_at` と今の時刻を比べて更新する。
+- 呼び出し中（calling）でも、本人が取り消せる（来られないとわかった人が、次の人に順番を譲れるように）。
+- パスワードの再発行は未実装（あとから追加する予定）。
+
+### 授業（Laravel 9）との違い
+
+モデル・コントローラ・Blade・マイグレーション・ルーティングの書き方は、ほぼ同じ。違うのは次の点。
+
+- `app/Http/Kernel.php` がない。ミドルウェアの登録は `bootstrap/app.php` に書く。
+- `app/Console/Kernel.php` もない。`app/Console/Commands/` に置いたコマンドは自動で登録される。
+- `config/` のファイルが少ない（使うものだけ置く方式になった）。
+- モデルの `$casts` プロパティは、`casts()` メソッドに書く形が標準になった。
+
+Laravel 9は公式のセキュリティ修正が2024年2月で終わっているため、インターネットに公開するこのシステムでは12を使っている。
+
+## 本番に載せるときのチェックリスト
+
+- [ ] `.env` の `APP_ENV=production`、`APP_DEBUG=false`（`true` のままだと、エラー画面に内部の情報が出てしまう）
+- [ ] `.env` の `TICKET_RECEPTION_ALWAYS_OPEN=false`
+- [ ] `.env` の `SESSION_SECURE_COOKIE=true`（HTTPSで公開する前提）
+- [ ] `.env` の `APP_URL` を本番のURL（`https://...`）にする
+- [ ] HTTPSで公開する（カメラでのQR読み取りは、HTTPSのページでしか動かない）
+- [ ] 外から見える場所は `public/` フォルダだけにする（`.env` が外から見える置き方にしない）
+- [ ] `config/ticket.php` の受付時間を、本番の時刻にする
+- [ ] `npm run build` でできた `public/build` をサーバーに置く
+- [ ] `php artisan migrate --force` と `php artisan staff:create` を実行する
+- [ ] テストで発行した整理券を消す（`php artisan migrate:fresh --force` でDBを作り直す。**全データが消える**ので、本番開始前にだけ実行する）
+- [ ] `php artisan config:cache` と `php artisan route:cache` を実行する
 
 ## 絶対に守ること
 

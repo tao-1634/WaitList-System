@@ -1,0 +1,306 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\GameType;
+use App\Enums\ReservationStatus;
+use App\Exceptions\TicketException;
+use App\Models\Reservation;
+use App\Models\User;
+use App\Services\ReservationService;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 整理券のルール（ReservationService）のテスト。
+ */
+class ReservationFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private ReservationService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = app(ReservationService::class);
+    }
+
+    private function reserve(GameType $game = GameType::Darts, int $partySize = 2): Reservation
+    {
+        return $this->service->create(User::factory()->create(), $game, $partySize);
+    }
+
+    public function test_整理券を発行すると順番待ちになり番号は連番になる(): void
+    {
+        $first = $this->reserve();
+        $second = $this->reserve();
+
+        $this->assertSame(ReservationStatus::Reserved, $first->status);
+        $this->assertSame($first->id + 1, $second->id);
+        $this->assertSame(0, $this->service->waitingAhead($first));
+        $this->assertSame(1, $this->service->waitingAhead($second));
+    }
+
+    public function test_待ち組数はゲームごとに数える(): void
+    {
+        $this->reserve(GameType::Darts);
+        $billiards = $this->reserve(GameType::Billiards);
+
+        $this->assertSame(0, $this->service->waitingAhead($billiards));
+    }
+
+    public function test_1アカウントが同時に持てる整理券は1件だけ(): void
+    {
+        $user = User::factory()->create();
+        $this->service->create($user, GameType::Darts, 1);
+
+        $this->expectException(TicketException::class);
+        $this->service->create($user, GameType::Billiards, 1);
+    }
+
+    public function test_d_bのユニーク制約でも二重予約を止める(): void
+    {
+        $user = User::factory()->create();
+        $this->service->create($user, GameType::Darts, 1);
+
+        // サービスのチェックを通らずに直接保存しても、DBが拒否することを確かめる
+        $duplicate = new Reservation(['game_type' => GameType::Billiards, 'party_size' => 1]);
+        $duplicate->user()->associate($user);
+        $duplicate->applyStatus(ReservationStatus::Reserved);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $duplicate->save();
+    }
+
+    public function test_人数が範囲外なら発行できない(): void
+    {
+        $this->expectException(TicketException::class);
+        $this->reserve(partySize: (int) config('ticket.max_party_size') + 1);
+    }
+
+    public function test_呼び出しは番号の小さい順(): void
+    {
+        $first = $this->reserve();
+        $this->reserve();
+
+        $called = $this->service->callNext(GameType::Darts);
+
+        $this->assertSame($first->id, $called->id);
+        $this->assertSame(ReservationStatus::Calling, $called->status);
+        $this->assertNotNull($called->called_at);
+    }
+
+    public function test_同じゲームで呼び出し中は1組だけ(): void
+    {
+        $this->reserve();
+        $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->expectException(TicketException::class);
+        $this->service->callNext(GameType::Darts);
+    }
+
+    public function test_d_bのユニーク制約でも呼び出し中の重複を止める(): void
+    {
+        $this->reserve();
+        $second = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $second->applyStatus(ReservationStatus::Calling);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $second->save();
+    }
+
+    public function test_ダーツとビリヤードは同時に1組ずつ呼び出せる(): void
+    {
+        $this->reserve(GameType::Darts);
+        $this->reserve(GameType::Billiards);
+
+        $this->service->callNext(GameType::Darts);
+        $this->service->callNext(GameType::Billiards);
+
+        $this->assertSame(2, Reservation::where('status', ReservationStatus::Calling)->count());
+    }
+
+    public function test_満台のときは呼び出せない(): void
+    {
+        config(['ticket.tables.billiards' => 1]);
+
+        $playing = $this->reserve(GameType::Billiards);
+        $this->reserve(GameType::Billiards);
+        $this->service->callNext(GameType::Billiards);
+        $this->service->checkIn($playing->user->qr_token);
+
+        try {
+            $this->service->callNext(GameType::Billiards);
+            $this->fail('満台なのに呼び出せてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('満台', $e->getMessage());
+        }
+
+        // 退店すれば、次を呼び出せる
+        $this->service->checkOut($playing);
+        $this->assertSame(ReservationStatus::Calling, $this->service->callNext(GameType::Billiards)->status);
+    }
+
+    public function test_待っている人がいなければ呼び出せない(): void
+    {
+        $this->expectException(TicketException::class);
+        $this->service->callNext(GameType::Darts);
+    }
+
+    public function test_呼び出し中の本人の_q_rだけ入店できる(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $entered = $this->service->checkIn($reservation->user->qr_token);
+
+        $this->assertSame(ReservationStatus::Entering, $entered->status);
+        $this->assertNotNull($entered->checked_in_at);
+    }
+
+    public function test_まだ呼ばれていない人の_q_rはエラーになり_d_bは変わらない(): void
+    {
+        $called = $this->reserve();
+        $waiting = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        try {
+            $this->service->checkIn($waiting->user->qr_token);
+            $this->fail('呼ばれていないのに入店できてしまった');
+        } catch (TicketException $e) {
+            $this->assertSame('呼び出し中ではありません。', $e->getMessage());
+        }
+
+        $this->assertSame(ReservationStatus::Reserved, $waiting->fresh()->status);
+        $this->assertSame(ReservationStatus::Calling, $called->fresh()->status);
+    }
+
+    public function test_でたらめな_q_rはエラーになる(): void
+    {
+        $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->expectException(TicketException::class);
+        $this->service->checkIn('not-a-real-token');
+    }
+
+    public function test_整理番号の手入力でも入店できる(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $entered = $this->service->checkIn((string) $reservation->id);
+
+        $this->assertSame(ReservationStatus::Entering, $entered->status);
+    }
+
+    public function test_呼び出しから30分たつと不在になり次を呼べる(): void
+    {
+        $first = $this->reserve();
+        $second = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->travel(29)->minutes();
+        $this->assertSame(0, $this->service->expireOverdueCalls());
+
+        $this->travel(1)->minutes();
+        $this->assertSame(1, $this->service->expireOverdueCalls());
+
+        $first->refresh();
+        $this->assertSame(ReservationStatus::Absence, $first->status);
+        $this->assertNotNull($first->cancelled_at);
+        $this->assertNull($first->active_user_id);
+        $this->assertNull($first->calling_game);
+
+        $this->assertSame($second->id, $this->service->callNext(GameType::Darts)->id);
+    }
+
+    public function test_30分を過ぎた_q_rでは入店できない(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+        $this->travel(31)->minutes();
+
+        $this->expectException(TicketException::class);
+        $this->service->checkIn($reservation->user->qr_token);
+    }
+
+    public function test_店舗が手動で不在にできる(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($reservation)->status);
+    }
+
+    public function test_本人が取り消すと待ち組数が減る(): void
+    {
+        $first = $this->reserve();
+        $second = $this->reserve();
+
+        $cancelled = $this->service->cancel($first->user);
+
+        $this->assertSame(ReservationStatus::Cancel, $cancelled->status);
+        $this->assertNotNull($cancelled->cancelled_at);
+        $this->assertSame(0, $this->service->waitingAhead($second));
+    }
+
+    public function test_入店後は取り消せない(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+
+        $this->expectException(TicketException::class);
+        $this->service->cancel($reservation->user);
+    }
+
+    public function test_退店後はもう一度整理券を取れる(): void
+    {
+        $reservation = $this->reserve();
+        $user = $reservation->user;
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($user->qr_token);
+
+        $left = $this->service->checkOut($reservation);
+        $this->assertSame(ReservationStatus::Leaving, $left->status);
+        $this->assertNotNull($left->checked_out_at);
+
+        $again = $this->service->create($user, GameType::Billiards, 1);
+        $this->assertGreaterThan($reservation->id, $again->id);
+    }
+
+    public function test_プレイ中でない予約は退店にできない(): void
+    {
+        $this->expectException(TicketException::class);
+        $this->service->checkOut($this->reserve());
+    }
+
+    public function test_受付時間外は発行できない(): void
+    {
+        config([
+            'ticket.reception.always_open' => false,
+            'ticket.reception.periods' => [['start' => '2026-12-18 10:00', 'end' => '2026-12-18 16:00']],
+        ]);
+
+        $this->travelTo('2026-12-18 09:59:59');
+        try {
+            $this->reserve();
+            $this->fail('受付開始前なのに発行できてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('受付時間外', $e->getMessage());
+        }
+
+        $this->travelTo('2026-12-18 10:00:00');
+        $this->assertSame(ReservationStatus::Reserved, $this->reserve()->status);
+
+        $this->travelTo('2026-12-18 16:00:00');
+        $this->expectException(TicketException::class);
+        $this->reserve();
+    }
+}

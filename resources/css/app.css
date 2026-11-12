@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic UI', Meiryo,
+        ui-sans-serif, system-ui, sans-serif;
+}
+
+/* よく使う部品。クラス名をBladeに何度も並べなくて済むように、ここでまとめている。 */
+@layer components {
+    .card {
+        @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200;
+    }
+
+    .btn {
+        @apply inline-flex min-h-12 items-center justify-center rounded-xl px-5 text-base font-bold transition
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
+            disabled:cursor-not-allowed disabled:opacity-40;
+    }
+
+    .btn-primary {
+        @apply bg-indigo-600 text-white hover:bg-indigo-700;
+    }
+
+    .btn-danger {
+        @apply bg-white text-rose-700 ring-1 ring-rose-300 hover:bg-rose-50;
+    }
+
+    .btn-quiet {
+        @apply bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50;
+    }
+
+    .field-label {
+        @apply mb-1 block text-sm font-bold text-slate-700;
+    }
+
+    .field-input {
+        @apply block min-h-12 w-full rounded-xl border-0 bg-white px-4 text-base text-slate-900 ring-1 ring-slate-300
+            focus:ring-2 focus:ring-indigo-600 focus:outline-none;
+    }
+}
