@@ -15,6 +15,7 @@ if (root) {
     const video = root.querySelector('video');
     const cameraButton = document.getElementById('camera-toggle');
     const cameraNote = document.getElementById('camera-note');
+    const cameraSuccess = document.getElementById('camera-success');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
     let busy = false;        // 照合の通信中は、次の読み取りを受け付けない
@@ -37,7 +38,10 @@ if (root) {
             // 次のお客様を読むときは、もう一度ボタンを押す。
             if (stream) stopCamera();
             cameraButton.textContent = '次のお客様を読み取る';
+            // カメラの映像があった場所に、大きく「成功」と出す
+            cameraSuccess.classList.remove('hidden');
         } else {
+            cameraSuccess.classList.add('hidden');
             // 失敗のときは、すぐ読み直せるようにカメラは動かしたまま。表示は4秒で消す。
             hideTimer = setTimeout(hideResult, 4000);
         }
@@ -46,6 +50,7 @@ if (root) {
     function hideResult() {
         clearTimeout(hideTimer);
         result.classList.add('hidden');
+        cameraSuccess.classList.add('hidden');
     }
 
     async function checkIn(code) {

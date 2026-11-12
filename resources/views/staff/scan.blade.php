@@ -19,6 +19,15 @@
             <button type="button" id="camera-toggle" class="btn btn-primary w-full">カメラで読み取る</button>
             <p id="camera-note" class="text-sm text-slate-600"></p>
             <video class="hidden w-full rounded-xl bg-black" muted playsinline></video>
+            {{-- 照合に成功したとき、カメラの映像のかわりにここへ大きく出す --}}
+            <div id="camera-success" class="hidden">
+                <div class="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-xl bg-emerald-600 text-white">
+                    <svg class="h-24 w-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 12.5l5.5 5.5L20 7" />
+                    </svg>
+                    <p class="mt-2 text-7xl font-black">成功</p>
+                </div>
+            </div>
         </section>
 
         <section class="card">
