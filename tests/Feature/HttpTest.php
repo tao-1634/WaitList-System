@@ -49,9 +49,9 @@ class HttpTest extends TestCase
         // 整理券は、登録しただけでは発行されない
         $this->assertSame(0, Reservation::count());
 
-        // マイページに、ランキング・会員証QR・整理券の発行フォームが出る
+        // マイページに、会員証QR・整理券の発行フォーム・ランキングへのリンクが出る
         $this->get('/dashboard')->assertOk()
-            ->assertSee('ダーツ ランキング')
+            ->assertSee(route('ranking'))
             ->assertSee('<svg', false)
             ->assertSee('整理券を受け取る');
     }

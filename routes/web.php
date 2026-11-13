@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RankingController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\Staff\QueueController;
 use App\Http\Controllers\Staff\ScanController;
@@ -36,6 +37,8 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 Route::middleware(['auth', 'guest.role'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
     Route::get('/dashboard/status', [DashboardController::class, 'status'])->name('dashboard.status');
+
+    Route::get('/ranking', [RankingController::class, 'show'])->name('ranking');
 
     Route::post('/reservations', [ReservationController::class, 'store'])->name('reservations.store');
     Route::post('/reservations/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');

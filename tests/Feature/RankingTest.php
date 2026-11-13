@@ -185,25 +185,25 @@ class RankingTest extends TestCase
         $this->assertSame(10.0333, $score->fresh()->ppd);
     }
 
-    public function test_マイページにランキングと自分の順位が出る(): void
+    public function test_ランキングのページに上位と自分の順位が出る(): void
     {
         $me = User::factory()->create(['nickname' => 'わたし']);
         $rival = User::factory()->create(['nickname' => 'ライバル']);
 
         $this->actingAs($me);
-        $this->get('/dashboard')->assertOk()->assertSee('まだ誰の記録もありません');
+        $this->get('/ranking')->assertOk()->assertSee('まだ誰の記録もありません');
 
         $this->score($rival, DartsGame::Game501, 24, 21); // 20.00
-        $this->get('/dashboard')->assertOk()->assertSee('ライバル')->assertSee('20.00')->assertSee('まだ記録がありません');
+        $this->get('/ranking')->assertOk()->assertSee('ライバル')->assertSee('20.00')->assertSee('まだ記録がありません');
 
         $this->score($me, DartsGame::Game301, 21, 0); // 14.33
-        $this->get('/dashboard')->assertOk()
+        $this->get('/ranking')->assertOk()
             ->assertSee('あなたの成績')
             ->assertSee('14.33')
             ->assertSeeInOrder(['ライバル', 'わたし']);
     }
 
-    public function test_マイページのランキングは上位10人まで(): void
+    public function test_ランキングのページは上位10人まで(): void
     {
         $users = User::factory()->count(12)->create();
         foreach ($users as $i => $user) {
@@ -212,11 +212,41 @@ class RankingTest extends TestCase
         }
 
         $this->actingAs($users[11]);
-        $response = $this->get('/dashboard')->assertOk();
+        $response = $this->get('/ranking')->assertOk();
 
         $response->assertSee($users[9]->nickname);       // 10位は出る
         $response->assertDontSee($users[10]->nickname);  // 11位は出ない
         $response->assertSee('12');                      // 自分（12位）の順位は出る
+    }
+
+    public function test_ランキングはマイページとは別のページにある(): void
+    {
+        $me = User::factory()->create(['nickname' => 'わたし']);
+        $this->score($me, DartsGame::Game301, 21, 0);
+
+        $this->get('/ranking')->assertRedirect(route('login'));
+
+        $this->actingAs($me);
+        // マイページにはランキングの中身を出さず、メニューのリンクだけ
+        $this->get('/dashboard')->assertOk()
+            ->assertSee(route('ranking'))
+            ->assertDontSee('あなたの成績');
+
+        // スタッフは参加者むけのページではなく、集計ページで見る
+        $this->actingAs($this->staff());
+        $this->get('/ranking')->assertRedirect(route('staff.index'));
+    }
+
+    public function test_ランキングを見ているときに呼ばれたらお知らせが出る(): void
+    {
+        $me = User::factory()->create();
+        app(ReservationService::class)->create($me, GameType::Darts, 1);
+
+        $this->actingAs($me);
+        $this->get('/ranking')->assertOk()->assertDontSee('お呼び出し中です');
+
+        app(ReservationService::class)->callNext(GameType::Darts);
+        $this->get('/ranking')->assertOk()->assertSee('お呼び出し中です');
     }
 
     public function test_集計ページに全員のランキングと来店の集計が出る(): void
