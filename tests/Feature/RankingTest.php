@@ -87,13 +87,13 @@ class RankingTest extends TestCase
         $this->assertSame([1, 1, 1, 4], app(RankingService::class)->all()->pluck('rank')->all());
     }
 
-    public function test_スタッフがニックネームでスコアを記録できる(): void
+    public function test_スタッフが選んだ人のスコアを記録できる(): void
     {
         $player = User::factory()->create(['nickname' => 'たろう']);
         $staff = $this->staff();
 
         $this->actingAs($staff)
-            ->post('/staff/scores', ['player' => 'たろう', 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0])
+            ->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0])
             ->assertRedirect(route('staff.scores.index'))
             ->assertSessionHas('status');
 
@@ -105,28 +105,55 @@ class RankingTest extends TestCase
         $this->get('/staff/scores')->assertOk()->assertSee('たろう')->assertSee('14.33');
     }
 
-    public function test_会員証_q_rの中身でもスコアを記録できる(): void
+    public function test_会員証_q_rの中身からプレイした人を調べられる(): void
     {
-        $player = User::factory()->create();
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $staff = $this->staff();
+        $this->actingAs($staff);
 
-        $this->actingAs($this->staff())
-            ->post('/staff/scores', ['player' => $player->qr_token, 'game' => 501, 'darts_thrown' => 30, 'remaining_points' => 0])
-            ->assertRedirect(route('staff.scores.index'));
+        $this->postJson('/staff/scores/player', ['code' => $player->qr_token])
+            ->assertOk()
+            ->assertExactJson(['ok' => true, 'id' => $player->id, 'nickname' => 'たろう']);
 
-        $this->assertTrue(DartScore::firstOrFail()->user->is($player));
+        // 関係のないQR、スタッフのQR、ニックネームの文字では見つからない
+        $this->postJson('/staff/scores/player', ['code' => 'https://example.com/'])->assertStatus(422)->assertJson(['ok' => false]);
+        $this->postJson('/staff/scores/player', ['code' => $staff->qr_token])->assertStatus(422);
+        $this->postJson('/staff/scores/player', ['code' => 'たろう'])->assertStatus(422);
+    }
+
+    public function test_スコア入力の画面は手入力ではなくボタンと_q_r読み取りで選ぶ(): void
+    {
+        $playing = User::factory()->create(['nickname' => 'プレイ中の人']);
+        $other = User::factory()->create(['nickname' => '関係ない人']);
+        $service = app(ReservationService::class);
+        $service->create($playing, GameType::Darts, 2);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($playing->qr_token);
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('data-player-id="'.$playing->id.'"', false)
+            ->assertDontSee('data-player-id="'.$other->id.'"', false)
+            ->assertSee('会員証QRを読み取る')
+            ->assertDontSee('name="player"', false)
+            ->assertDontSee('<datalist', false);
     }
 
     public function test_スコアの入力チェック(): void
     {
-        User::factory()->create(['nickname' => 'たろう']);
-        $this->actingAs($this->staff());
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($staff = $this->staff());
 
-        $valid = ['player' => 'たろう', 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
 
         // いない人
-        $this->post('/staff/scores', ['player' => 'いない人'] + $valid)->assertSessionHasErrors('player');
+        $this->post('/staff/scores', ['player_id' => 999999] + $valid)->assertSessionHasErrors('player_id');
+        // だれも選んでいない
+        $this->post('/staff/scores', ['player_id' => ''] + $valid)->assertSessionHasErrors('player_id');
+        // ニックネームの手入力は受け付けない
+        $this->post('/staff/scores', ['player' => 'たろう'] + array_diff_key($valid, ['player_id' => 0]))->assertSessionHasErrors('player_id');
         // スタッフのアカウントには記録できない
-        $this->post('/staff/scores', ['player' => 'staff01'] + $valid)->assertSessionHasErrors('player');
+        $this->post('/staff/scores', ['player_id' => $staff->id] + $valid)->assertSessionHasErrors('player_id');
         // 301・501以外
         $this->post('/staff/scores', ['game' => 701] + $valid)->assertSessionHasErrors('game');
         // 本数が0
@@ -177,7 +204,8 @@ class RankingTest extends TestCase
         $this->get("/staff/scores/{$score->id}/edit")->assertForbidden();
 
         // 自分で良いスコアを入れたり、書き換えたり、消したりはできない
-        $this->post('/staff/scores', ['player' => 'たろう', 'game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->post('/staff/scores', ['player_id' => $score->user_id, 'game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->postJson('/staff/scores/player', ['code' => 'x'])->assertForbidden();
         $this->put("/staff/scores/{$score->id}", ['game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
         $this->delete("/staff/scores/{$score->id}")->assertForbidden();
 

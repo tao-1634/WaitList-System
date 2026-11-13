@@ -13,30 +13,56 @@
             <form method="POST" action="{{ route('staff.scores.store') }}" class="space-y-5">
                 @csrf
 
-                <div>
-                    <label for="player" class="field-label">プレイした人</label>
-                    <input id="player" name="player" type="text" list="nicknames" maxlength="100" autocomplete="off"
-                        required autofocus value="{{ old('player') }}" class="field-input"
-                        placeholder="ニックネーム、または会員証QRを読み取る">
-                    {{-- 入力中に、登録済みのニックネームが候補として出る --}}
-                    <datalist id="nicknames">
-                        @foreach ($nicknames as $nickname)
-                            <option value="{{ $nickname }}"></option>
-                        @endforeach
-                    </datalist>
-                    <p class="mt-1 text-xs text-slate-500">
-                        QRリーダーを使うときは、この欄を選んだ状態で会員証QRを読み取ります。
-                    </p>
+                {{--
+                    プレイした人。選び方は「プレイ中の人のボタン」か「会員証QRの読み取り」だけ。
+                    名前を手で打てないようにして、打ちまちがいで別の人に記録されるのを防ぐ。
+                    動きは resources/js/staff-score.js。
+                --}}
+                <div id="score-player" data-lookup-url="{{ route('staff.scores.player') }}">
+                    <p class="field-label">プレイした人</p>
+                    <input type="hidden" name="player_id" value="{{ $selectedPlayer?->id }}">
 
-                    @if ($candidates->isNotEmpty())
-                        <p class="mt-3 text-xs font-bold text-slate-600">ダーツをプレイ中・最近プレイした人（押すと入力されます）</p>
-                        <div class="mt-1 flex flex-wrap gap-2">
-                            @foreach ($candidates as $nickname)
-                                <button type="button" class="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-200"
-                                    data-fill-player="{{ $nickname }}">{{ $nickname }}</button>
-                            @endforeach
+                    {{-- 選んだあと --}}
+                    <div id="player-selected" @class(['flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 ring-2 ring-emerald-500', 'hidden' => ! $selectedPlayer])>
+                        <p class="min-w-0 truncate text-2xl font-black text-emerald-900">
+                            <span id="player-selected-name">{{ $selectedPlayer?->nickname }}</span>
+                            <span class="text-base">様</span>
+                        </p>
+                        <button type="button" id="player-clear" class="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">選び直す</button>
+                    </div>
+
+                    {{-- 選ぶ前 --}}
+                    <div id="player-chooser" @class(['space-y-4', 'hidden' => $selectedPlayer])>
+                        <div>
+                            <p class="text-xs font-bold text-slate-600">ダーツをプレイ中の人から選ぶ</p>
+                            @if ($candidates->isEmpty())
+                                <p class="mt-1 text-sm text-slate-500">いまダーツをプレイ中の人はいません。</p>
+                            @else
+                                <div class="mt-1 flex flex-wrap gap-2">
+                                    @foreach ($candidates as $candidate)
+                                        <button type="button"
+                                            @class([
+                                                'inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-base font-bold ring-1',
+                                                'bg-emerald-50 text-emerald-900 ring-emerald-400 hover:bg-emerald-100' => $candidate['playing'],
+                                                'bg-slate-100 text-slate-700 ring-slate-300 hover:bg-slate-200' => ! $candidate['playing'],
+                                            ])
+                                            data-player-id="{{ $candidate['id'] }}" data-player-name="{{ $candidate['nickname'] }}">
+                                            {{ $candidate['nickname'] }}
+                                            <span class="text-xs font-normal">{{ $candidate['playing'] ? 'プレイ中' : '退店済み' }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
-                    @endif
+
+                        <div>
+                            <p class="text-xs font-bold text-slate-600">上にいない人（同じ組の人など）は、会員証QRを読み取る</p>
+                            <button type="button" id="player-camera" class="btn btn-quiet mt-1 w-full">会員証QRを読み取る</button>
+                            <video class="mt-3 hidden w-full rounded-xl bg-black" muted playsinline></video>
+                        </div>
+                    </div>
+
+                    <p id="player-note" role="status" class="mt-2 text-sm text-slate-600"></p>
                 </div>
 
                 @include('staff.scores._fields', ['score' => null])
@@ -97,14 +123,4 @@
             @endif
         </section>
     </div>
-
-    <script>
-        // 候補のボタンを押したら、「プレイした人」の欄に入れて、次の入力欄へ進む
-        document.querySelectorAll('[data-fill-player]').forEach((button) => {
-            button.addEventListener('click', () => {
-                document.getElementById('player').value = button.dataset.fillPlayer;
-                document.getElementById('darts_thrown').focus();
-            });
-        });
-    </script>
 @endsection

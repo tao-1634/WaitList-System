@@ -58,6 +58,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     // ダーツのスコア入力
     Route::get('/scores', [ScoreController::class, 'index'])->name('scores.index');
     Route::post('/scores', [ScoreController::class, 'store'])->name('scores.store');
+    Route::post('/scores/player', [ScoreController::class, 'player'])->name('scores.player');
     Route::get('/scores/{score}/edit', [ScoreController::class, 'edit'])->name('scores.edit');
     Route::put('/scores/{score}', [ScoreController::class, 'update'])->name('scores.update');
     Route::delete('/scores/{score}', [ScoreController::class, 'destroy'])->name('scores.destroy');

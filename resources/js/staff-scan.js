@@ -4,6 +4,8 @@
 //   3. 整理番号の手入力
 // 2と3は同じ入力欄を使う。
 
+import { createQrCamera } from './qr-camera';
+
 const root = document.getElementById('scanner');
 
 if (root) {
@@ -36,7 +38,7 @@ if (root) {
             // 成功したらカメラを止めて、結果を出したままにする。
             // （カメラの映像が動き続けていると、成功したのかどうかがわかりにくいため）
             // 次のお客様を読むときは、もう一度ボタンを押す。
-            if (stream) stopCamera();
+            if (camera.active) stopCamera();
             cameraButton.textContent = '次のお客様を読み取る';
             // カメラの映像があった場所に、大きく「成功」と出す
             cameraSuccess.classList.remove('hidden');
@@ -97,28 +99,10 @@ if (root) {
     });
 
     // ---- カメラ ----
-    let stream = null;
-    let jsQR = null;
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-
-    function scanFrame() {
-        if (!stream) return;
-
-        if (video.readyState === video.HAVE_ENOUGH_DATA && !busy) {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const image = context.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
-            if (code?.data) checkIn(code.data);
-        }
-
-        requestAnimationFrame(scanFrame);
-    }
+    const camera = createQrCamera({ video, onCode: checkIn, isBusy: () => busy });
 
     async function startCamera() {
-        if (!navigator.mediaDevices?.getUserMedia) {
+        if (!camera.supported) {
             cameraNote.textContent = 'この環境ではカメラを使えません（HTTPSのページで開いてください）。下の入力欄を使ってください。';
             return;
         }
@@ -127,33 +111,20 @@ if (root) {
         hideResult();
 
         try {
-            // QRを読むライブラリは、カメラを使うときにだけ読み込む
-            jsQR ??= (await import('jsqr')).default;
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: 'environment' }, // 背面カメラを優先
-                audio: false,
-            });
-            video.srcObject = stream;
-            await video.play();
-            video.classList.remove('hidden');
+            await camera.start();
             cameraButton.textContent = 'カメラを止める';
             cameraNote.textContent = '会員証QRをカメラにかざしてください。';
-            requestAnimationFrame(scanFrame);
         } catch {
-            stream = null;
             cameraNote.textContent = 'カメラを起動できませんでした。ブラウザでカメラを許可するか、下の入力欄を使ってください。';
         }
     }
 
     function stopCamera() {
-        stream?.getTracks().forEach((track) => track.stop());
-        stream = null;
-        video.srcObject = null;
-        video.classList.add('hidden');
+        camera.stop();
         cameraButton.textContent = 'カメラで読み取る';
         cameraNote.textContent = '';
         input.focus();
     }
 
-    cameraButton.addEventListener('click', () => (stream ? stopCamera() : startCamera()));
+    cameraButton.addEventListener('click', () => (camera.active ? stopCamera() : startCamera()));
 }

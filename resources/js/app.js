@@ -3,3 +3,4 @@ import './clock';
 import './dashboard';
 import './staff-board';
 import './staff-scan';
+import './staff-score';

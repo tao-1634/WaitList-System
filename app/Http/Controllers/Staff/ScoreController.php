@@ -11,6 +11,8 @@ use App\Models\DartScore;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\RankingService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,15 +25,33 @@ use Illuminate\View\View;
  */
 class ScoreController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        // 入力エラーで戻ってきたときに、選んでいた人をそのまま表示する
+        $selectedId = $request->old('player_id');
+
         return view('staff.scores.index', [
             'games' => DartsGame::cases(),
             'candidates' => $this->candidates(),
-            // 入力欄の候補に出すニックネーム（参加者だけ）
-            'nicknames' => User::query()->where('role', UserRole::Guest)->orderBy('nickname')->pluck('nickname'),
+            'selectedPlayer' => $selectedId ? $this->guests()->find($selectedId) : null,
             'scores' => DartScore::query()->with(['user:id,nickname', 'recorder:id,nickname'])->latest('id')->paginate(30),
         ]);
+    }
+
+    /**
+     * 会員証QRの中身から、だれの会員証かを調べる（スコア入力の画面のカメラが使う）。
+     */
+    public function player(Request $request): JsonResponse
+    {
+        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:100']])['code']);
+
+        $player = $this->guests()->where('qr_token', $code)->first();
+
+        if ($player === null) {
+            return response()->json(['ok' => false, 'message' => 'この店の会員証QRではありません。'], 422);
+        }
+
+        return response()->json(['ok' => true, 'id' => $player->id, 'nickname' => $player->nickname]);
     }
 
     public function store(Request $request, RankingService $ranking): RedirectResponse
@@ -114,34 +134,35 @@ class ScoreController extends Controller
     }
 
     /**
-     * 入力された文字列から、プレイした人を探す。
-     * ニックネームでも、会員証QRの中身（QRリーダーで読んだ文字列）でもよい。
+     * フォームで送られてきたID（player_id）から、プレイした人を探す。
+     * IDは、画面のボタンか会員証QRの読み取りで決まる（手入力はできない）。
      */
     private function findPlayer(Request $request): User
     {
-        $input = trim((string) $request->validate(
-            ['player' => ['required', 'string', 'max:100']],
-            ['player' => 'ニックネームを入力するか、会員証QRを読み取ってください。'],
-        )['player']);
+        $message = 'プレイした人を選ぶか、会員証QRを読み取ってください。';
 
-        $player = User::query()
-            ->where('role', UserRole::Guest)
-            ->where(fn ($query) => $query->where('qr_token', $input)->orWhere('nickname', $input))
-            ->first();
+        $id = $request->validate(['player_id' => ['required', 'integer']], ['player_id' => $message])['player_id'];
 
-        if ($player === null) {
-            throw ValidationException::withMessages([
-                'player' => "「{$input}」というニックネームのアカウントが見つかりません。",
-            ]);
-        }
-
-        return $player;
+        // スタッフのアカウントには記録できない
+        return $this->guests()->find($id)
+            ?? throw ValidationException::withMessages(['player_id' => $message]);
     }
 
     /**
-     * 入力しやすいように、「いまダーツをプレイ中」「最近ダーツを終えた」人を候補として出す。
+     * 参加者（スタッフではないアカウント）だけを対象にした検索。
      *
-     * @return Collection<int, string>
+     * @return Builder<User>
+     */
+    private function guests(): Builder
+    {
+        return User::query()->where('role', UserRole::Guest);
+    }
+
+    /**
+     * 選びやすいように、「いまダーツをプレイ中」「さっき退店した」人をボタンで出す。
+     * プレイ中の人を先に並べる。
+     *
+     * @return Collection<int, array{id: int, nickname: string, playing: bool}>
      */
     private function candidates(): Collection
     {
@@ -152,8 +173,13 @@ class ScoreController extends Controller
             ->latest('checked_in_at')
             ->limit(12)
             ->get()
-            ->map(fn (Reservation $r) => $r->user->nickname)
-            ->unique()
+            ->map(fn (Reservation $r) => [
+                'id' => $r->user->id,
+                'nickname' => $r->user->nickname,
+                'playing' => $r->status === ReservationStatus::Entering,
+            ])
+            ->sortByDesc('playing')
+            ->unique('id')
             ->values();
     }
 }
