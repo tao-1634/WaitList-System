@@ -7,11 +7,27 @@
         @endphp
 
         <section class="card space-y-5">
-            <header class="flex items-baseline justify-between">
+            <header>
                 <h2 class="text-xl font-bold">{{ $game->label() }}</h2>
-                <p class="text-sm text-slate-500">
-                    プレイ中 {{ $lane['playing']->count() }} / {{ $lane['tables'] }}台 ・ 待ち {{ $lane['waiting']->count() }}組
-                </p>
+                {{-- 台の使われ方。「プレイ中＋呼び出し中＋空き＝台数」になる。 --}}
+                <dl class="mt-2 grid grid-cols-4 gap-2 text-center text-sm">
+                    <div class="rounded-lg bg-emerald-50 py-2 ring-1 ring-emerald-200">
+                        <dt class="text-xs text-slate-600">プレイ中</dt>
+                        <dd class="text-xl font-black tabular-nums">{{ $lane['playing']->count() }}<span class="text-sm font-bold text-slate-500"> / {{ $lane['tables'] }}台</span></dd>
+                    </div>
+                    <div class="rounded-lg bg-amber-50 py-2 ring-1 ring-amber-200">
+                        <dt class="text-xs text-slate-600">呼び出し中</dt>
+                        <dd class="text-xl font-black tabular-nums">{{ $calling ? 1 : 0 }}</dd>
+                    </div>
+                    <div class="rounded-lg bg-slate-50 py-2 ring-1 ring-slate-200">
+                        <dt class="text-xs text-slate-600">空き</dt>
+                        <dd class="text-xl font-black tabular-nums">{{ $lane['free'] }}<span class="text-sm font-bold text-slate-500">台</span></dd>
+                    </div>
+                    <div class="rounded-lg bg-slate-50 py-2 ring-1 ring-slate-200">
+                        <dt class="text-xs text-slate-600">順番待ち</dt>
+                        <dd class="text-xl font-black tabular-nums">{{ $lane['waiting']->count() }}<span class="text-sm font-bold text-slate-500">組</span></dd>
+                    </div>
+                </dl>
             </header>
 
             {{-- 呼び出し --}}
@@ -42,25 +58,36 @@
                     @csrf
                     <button type="submit" class="btn btn-primary w-full" @disabled(! $lane['canCall'])>次のお客様を呼び出す</button>
                 </form>
+                @if ($lane['blockedReason'])
+                    {{-- ボタンが押せない理由 --}}
+                    <p class="mt-2 text-center text-sm font-bold text-slate-600">{{ $lane['blockedReason'] }}</p>
+                @endif
             </div>
 
-            {{-- プレイ中 --}}
-            <div>
-                <h3 class="mb-2 text-sm font-bold text-slate-700">プレイ中</h3>
+            {{-- プレイ中（プレイが終わったら「退店」を押す） --}}
+            <div class="rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+                <h3 class="text-sm font-bold text-emerald-900">プレイ中</h3>
+                <p class="mt-1 text-xs text-slate-600">プレイが終わったら「退店」を押してください。台が空いて、次のお客様を呼び出せます。</p>
+
                 @forelse ($lane['playing'] as $reservation)
-                    <div class="flex items-center justify-between gap-3 border-t border-slate-200 py-2">
+                    <div class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
                         <p>
-                            <span class="font-bold tabular-nums">{{ $reservation->id }}番</span>
-                            {{ $reservation->user->nickname }}様（{{ $reservation->party_size }}名）
-                            <span class="text-sm text-slate-500">{{ $reservation->checked_in_at->format('H:i') }}〜</span>
+                            <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
+                            <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
+                            <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
+                            <span class="block text-sm text-slate-600">
+                                {{ $reservation->checked_in_at->format('H:i') }} 入店・経過
+                                <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->checked_in_at->getTimestampMs() }}"></span>
+                            </span>
                         </p>
-                        <form method="POST" action="{{ route('staff.checkout', $reservation) }}">
+                        <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
+                            onsubmit="return confirm('{{ $reservation->id }}番を退店にします。よろしいですか？');">
                             @csrf
-                            <button type="submit" class="btn btn-quiet">退店</button>
+                            <button type="submit" class="btn btn-checkout">退店</button>
                         </form>
                     </div>
                 @empty
-                    <p class="text-sm text-slate-500">プレイ中のお客様はいません。</p>
+                    <p class="mt-2 text-sm text-slate-600">プレイ中のお客様はいません。</p>
                 @endforelse
             </div>
 

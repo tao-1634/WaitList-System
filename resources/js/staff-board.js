@@ -1,5 +1,7 @@
 // 店舗画面の待機列。数秒おきに最新のHTMLを取ってきて、中身を差し替える。
 
+import { tick } from './clock';
+
 const board = document.getElementById('board');
 
 if (board) {
@@ -21,6 +23,8 @@ if (board) {
             }
 
             board.innerHTML = await response.text();
+            // 差し替えた直後に、経過時間の表示をすぐ埋める（空欄が一瞬見えるのを防ぐ）
+            tick();
         } catch {
             // 一時的な通信エラーは無視して、次の回でやり直す
         }

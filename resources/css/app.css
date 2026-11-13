@@ -28,6 +28,10 @@
         @apply bg-white text-rose-700 ring-1 ring-rose-300 hover:bg-rose-50;
     }
 
+    .btn-checkout {
+        @apply min-w-24 bg-emerald-600 text-white hover:bg-emerald-700;
+    }
+
     .btn-quiet {
         @apply bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50;
     }

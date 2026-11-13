@@ -14,7 +14,7 @@ export function now() {
 
 const pad = (n) => String(n).padStart(2, '0');
 
-function tick() {
+export function tick() {
     document.querySelectorAll('[data-deadline]').forEach((el) => {
         const remaining = Math.max(0, Math.floor((Number(el.dataset.deadline) - now()) / 1000));
         el.textContent = `あと${Math.floor(remaining / 60)}分${pad(remaining % 60)}秒`;
@@ -28,7 +28,10 @@ function tick() {
 
     document.querySelectorAll('[data-since]').forEach((el) => {
         const elapsed = Math.max(0, Math.floor((now() - Number(el.dataset.since)) / 1000));
-        el.textContent = `${pad(Math.floor(elapsed / 60))}:${pad(elapsed % 60)}`;
+        const hours = Math.floor(elapsed / 3600);
+        const rest = `${pad(Math.floor((elapsed % 3600) / 60))}:${pad(elapsed % 60)}`;
+        // 1時間を超えたら「1:05:10」のように時間も出す
+        el.textContent = hours > 0 ? `${hours}:${rest}` : rest;
     });
 }
 

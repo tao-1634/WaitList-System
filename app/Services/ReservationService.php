@@ -223,7 +223,7 @@ class ReservationService
     /**
      * 店舗画面に出す、ゲームごとの状況。
      *
-     * @return Collection<int, array{game: GameType, tables: int, calling: ?Reservation, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, canCall: bool}>
+     * @return Collection<int, array{game: GameType, tables: int, calling: ?Reservation, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, free: int, canCall: bool, blockedReason: ?string}>
      */
     public function board(): Collection
     {
@@ -242,13 +242,27 @@ class ReservationService
             $playing = $rows->where('status', ReservationStatus::Entering)->values();
             $waiting = $rows->where('status', ReservationStatus::Reserved)->values();
 
+            $tables = $game->tables();
+
+            // 「次を呼び出す」が押せない理由。押せるときは null。
+            // 理由を画面に出して、スタッフが「なぜ押せないのか」で迷わないようにする。
+            $blockedReason = match (true) {
+                $calling !== null => '呼び出したお客様の到着を待っています。',
+                $playing->count() >= $tables => '満台です。「退店」を押すと、次のお客様を呼び出せます。',
+                $waiting->isEmpty() => '順番待ちのお客様がいません。',
+                default => null,
+            };
+
             return [
                 'game' => $game,
-                'tables' => $game->tables(),
+                'tables' => $tables,
                 'calling' => $calling,
                 'playing' => $playing,
                 'waiting' => $waiting,
-                'canCall' => $calling === null && $playing->count() < $game->tables() && $waiting->isNotEmpty(),
+                // 空いている台数（呼び出し中のお客様のぶんも、使う予定の台として数える）
+                'free' => max(0, $tables - $playing->count() - ($calling ? 1 : 0)),
+                'canCall' => $blockedReason === null,
+                'blockedReason' => $blockedReason,
             ];
         });
     }

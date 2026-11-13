@@ -303,4 +303,54 @@ class ReservationFlowTest extends TestCase
         $this->expectException(TicketException::class);
         $this->reserve();
     }
+
+    public function test_台が2台あれば1組プレイ中でも2組目を呼び出せる(): void
+    {
+        config(['ticket.tables.darts' => 2]);
+
+        $first = $this->reserve();
+        $second = $this->reserve();
+        $this->reserve();
+
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($first->user->qr_token);
+
+        // 1組プレイ中・空き1台 → 呼び出せる
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame(1, $lane['playing']->count());
+        $this->assertSame(1, $lane['free']);
+        $this->assertTrue($lane['canCall']);
+        $this->assertNull($lane['blockedReason']);
+
+        $this->assertSame($second->id, $this->service->callNext(GameType::Darts)->id);
+        $this->service->checkIn($second->user->qr_token);
+
+        // 2組プレイ中 → 満台
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame(2, $lane['playing']->count());
+        $this->assertSame(0, $lane['free']);
+        $this->assertFalse($lane['canCall']);
+        $this->assertStringContainsString('満台', $lane['blockedReason']);
+
+        // 1組が退店 → また呼び出せる
+        $this->service->checkOut($first);
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame(1, $lane['free']);
+        $this->assertTrue($lane['canCall']);
+    }
+
+    public function test_呼び出せない理由が状況ごとに出る(): void
+    {
+        $lane = fn () => $this->service->board()->firstWhere('game', GameType::Darts);
+
+        $this->assertStringContainsString('順番待ち', $lane()['blockedReason']);
+
+        $this->reserve();
+        $this->reserve();
+        $this->assertNull($lane()['blockedReason']);
+
+        $this->service->callNext(GameType::Darts);
+        $this->assertStringContainsString('到着を待って', $lane()['blockedReason']);
+        $this->assertSame(1, $lane()['free']);
+    }
 }
