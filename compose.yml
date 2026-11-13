@@ -1,6 +1,7 @@
 # 開発用のDocker構成。
 #   app   … PHP 8.3 ＋ Composer ＋ Node.js。Laravelの開発サーバーが動く
 #   mysql … MySQL 8.0
+#   https … Caddy。タブレットのカメラを使うための、開発用のHTTPS（https://PCのIPアドレス:8443）
 #
 # 使い方は README.md の「Dockerで動かす」を参照。
 # DBの名前・ユーザー名・パスワードは、同じフォルダの .env から読み込む。
@@ -23,10 +24,25 @@ services:
         environment:
             # 開発サーバーが同時にさばけるリクエスト数（画面の自動更新が重ならないように）
             PHP_CLI_SERVER_WORKERS: 4
+            # https コンテナ（Caddy）が付ける「元はHTTPSでした」という情報を信用する。
+            # これがないと、HTTPSのページの中にHTTPのURLが混ざって、CSSが読み込まれない。
+            TRUSTED_PROXIES: '*'
         depends_on:
             mysql:
                 # MySQLが接続を受け付けられる状態になってから、app を起動する
                 condition: service_healthy
+
+    https:
+        image: 'caddy:2-alpine'
+        ports:
+            # 自分のPCの 8443番 → コンテナの 443番（HTTPSの標準の番号）
+            - '${APP_HTTPS_PORT:-8443}:443'
+        volumes:
+            - './docker/Caddyfile:/etc/caddy/Caddyfile:ro'
+            # 作った証明書を、コンテナを消しても残るようにする
+            - 'caddy-data:/data'
+        depends_on:
+            - app
 
     mysql:
         image: 'mysql:8.0'
@@ -49,3 +65,4 @@ services:
 volumes:
     mysql-data:
     vendor-data:
+    caddy-data:
