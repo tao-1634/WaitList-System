@@ -139,6 +139,8 @@ docker compose exec app php artisan staff:create
 | 登録画面でエラーになり、ログに `Access denied` と出る | 初回の起動後に `DB_PASSWORD` を変えた場合に起きる。`docker compose down -v` でDBごと消してから（**全データが消える**）、`docker compose up -d` し直す |
 | `docker` コマンドが見つからない／つながらない | Docker Desktop が起動しているか確認する |
 | 起動がとても遅い、ファイルの同期エラーが出る | フォルダがOneDriveの中にないか確認する（上の「cloneのしかた」を参照） |
+| ページの表示が毎回遅い | `docker compose up -d --build` で作り直す（PHPを速くする設定が入る。初回だけライブラリの入れ直しで数分かかる）。それでも遅いときは、`docker compose logs -f app` を見ながらページを開いて、どこで止まっているかを確認する |
+| PC側の `vendor` フォルダが空 | 正常。速くするために、`vendor` はDockerの中に置いている。中身を見たいときは `docker compose exec app ls vendor` |
 | 画面の見た目が崩れている | `docker compose exec app npm run build` を実行する |
 
 ## 設定（当日に変える数字）

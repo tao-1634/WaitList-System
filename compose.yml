@@ -16,6 +16,10 @@ services:
         volumes:
             # PCのこのフォルダを、コンテナの中からそのまま使う（編集がすぐ反映される）
             - '.:/var/www/html'
+            # vendor（PHPのライブラリ。数千ファイル）だけは、PCのフォルダではなくDockerの中に置く。
+            # WindowsのフォルダをDockerから読むのは遅く、ここが画面の表示を遅くする原因になるため。
+            # そのため、PC側の vendor フォルダは空（または古いまま）になる。
+            - 'vendor-data:/var/www/html/vendor'
         environment:
             # 開発サーバーが同時にさばけるリクエスト数（画面の自動更新が重ならないように）
             PHP_CLI_SERVER_WORKERS: 4
@@ -44,3 +48,4 @@ services:
 
 volumes:
     mysql-data:
+    vendor-data:

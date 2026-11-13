@@ -6,10 +6,13 @@ FROM php:8.3-cli-bookworm
 # Laravelに必要なもの:
 #   pdo_mysql … MySQLにつなぐためのPHP拡張
 #   zip/unzip/git … Composerがライブラリを取ってくるときに使う
+#   opcache   … PHPを速くする拡張（設定は docker/php.ini）
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip libzip-dev \
-    && docker-php-ext-install pdo_mysql zip \
+    && docker-php-ext-install pdo_mysql zip opcache \
     && rm -rf /var/lib/apt/lists/*
+
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 
 # Composer（PHPのライブラリ管理ツール）を、公式イメージからコピーする
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
