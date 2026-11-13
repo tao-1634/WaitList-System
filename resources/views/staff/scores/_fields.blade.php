@@ -1,0 +1,34 @@
+{{-- スコアの入力項目（新規入力と修正の両方で使う）。$score は修正のときだけ渡される。 --}}
+@php
+    $currentGame = (int) old('game', $score?->game->value ?? 301);
+@endphp
+
+<fieldset>
+    <legend class="field-label">ゲーム</legend>
+    <div class="grid grid-cols-2 gap-3">
+        @foreach ($games as $game)
+            <label class="flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-white px-3 text-lg font-black tabular-nums ring-1 ring-slate-300 has-checked:bg-indigo-50 has-checked:text-indigo-800 has-checked:ring-2 has-checked:ring-indigo-600">
+                <input type="radio" name="game" value="{{ $game->value }}" class="sr-only" required
+                    @checked($currentGame === $game->value)>
+                {{ $game->label() }}
+            </label>
+        @endforeach
+    </div>
+</fieldset>
+
+<div class="grid grid-cols-2 gap-3">
+    <div>
+        <label for="darts_thrown" class="field-label">投げた本数</label>
+        <input id="darts_thrown" name="darts_thrown" type="number" inputmode="numeric" min="1" max="999" required
+            value="{{ old('darts_thrown', $score?->darts_thrown) }}" class="field-input">
+    </div>
+    <div>
+        <label for="remaining_points" class="field-label">残りの点数</label>
+        <input id="remaining_points" name="remaining_points" type="number" inputmode="numeric" min="0" max="501" required
+            value="{{ old('remaining_points', $score?->remaining_points) }}" class="field-input">
+    </div>
+</div>
+<p class="text-xs text-slate-500">
+    残りの点数は、ダーツマシンに出ている数字をそのまま入力します。上がった人は 0。<br>
+    獲得した点数（ゲームの点数 − 残り）とPPD（獲得した点数 ÷ 投げた本数）は、自動で計算されます。
+</p>

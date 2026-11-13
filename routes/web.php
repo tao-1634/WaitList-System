@@ -6,9 +6,11 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\Staff\QueueController;
 use App\Http\Controllers\Staff\ScanController;
+use App\Http\Controllers\Staff\ScoreController;
+use App\Http\Controllers\Staff\SummaryController;
 use Illuminate\Support\Facades\Route;
 
-// トップページ。未ログインなら登録画面へ、ログイン済みなら自分の画面へ。
+// トップページ。未ログインならアカウント作成へ、ログイン済みなら自分の画面へ。
 Route::get('/', function () {
     return match (true) {
         auth()->guest() => redirect()->route('register'),
@@ -49,4 +51,16 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
 
     Route::get('/scan', [ScanController::class, 'show'])->name('scan');
     Route::post('/checkin', [ScanController::class, 'store'])->name('checkin');
+
+    // ダーツのスコア入力
+    Route::get('/scores', [ScoreController::class, 'index'])->name('scores.index');
+    Route::post('/scores', [ScoreController::class, 'store'])->name('scores.store');
+    Route::get('/scores/{score}/edit', [ScoreController::class, 'edit'])->name('scores.edit');
+    Route::put('/scores/{score}', [ScoreController::class, 'update'])->name('scores.update');
+    Route::delete('/scores/{score}', [ScoreController::class, 'destroy'])->name('scores.destroy');
+
+    // 集計
+    Route::get('/summary', [SummaryController::class, 'index'])->name('summary');
+    Route::get('/summary/ranking.csv', [SummaryController::class, 'rankingCsv'])->name('summary.ranking-csv');
+    Route::get('/summary/scores.csv', [SummaryController::class, 'scoresCsv'])->name('summary.scores-csv');
 });

@@ -3,11 +3,10 @@
 @section('title', '入店照合')
 
 @section('content')
+    @include('staff._nav')
+
     <div id="scanner" class="mx-auto max-w-md space-y-5">
-        <div class="flex items-center justify-between gap-3">
-            <h1 class="text-2xl font-bold">入店照合</h1>
-            <a href="{{ route('staff.index') }}" class="btn btn-quiet">店舗画面へ戻る</a>
-        </div>
+        <h1 class="text-2xl font-bold">入店照合</h1>
 
         {{-- 照合の結果。成功は緑、失敗は赤で大きく出す。 --}}
         <div id="scan-result" role="alert" class="hidden rounded-2xl px-5 py-8 text-center text-white">

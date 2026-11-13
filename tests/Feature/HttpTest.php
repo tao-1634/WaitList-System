@@ -26,19 +26,17 @@ class HttpTest extends TestCase
             'nickname' => 'たろう',
             'password' => 'test-pass-123',
             'password_confirmation' => 'test-pass-123',
-            'game_type' => 'darts',
-            'party_size' => 2,
         ], $override);
     }
 
-    public function test_トップページは未ログインなら登録画面へ移動する(): void
+    public function test_トップページは未ログインならアカウント作成へ移動する(): void
     {
         $this->get('/')->assertRedirect(route('register'));
-        $this->get('/register')->assertOk()->assertSee('整理券を受け取る');
+        $this->get('/register')->assertOk()->assertSee('アカウント作成');
         $this->get('/login')->assertOk();
     }
 
-    public function test_登録すると同時に整理券が発行されログイン状態になる(): void
+    public function test_登録するとアカウントだけが作られログイン状態になる(): void
     {
         $this->post('/register', $this->registration())->assertRedirect(route('dashboard'));
 
@@ -48,11 +46,14 @@ class HttpTest extends TestCase
         $this->assertSame(40, strlen($user->qr_token));
         $this->assertNotSame('test-pass-123', $user->password); // ハッシュ化されている
 
-        $reservation = $user->activeReservation()->firstOrFail();
-        $this->assertSame(GameType::Darts, $reservation->game_type);
-        $this->assertSame(2, $reservation->party_size);
+        // 整理券は、登録しただけでは発行されない
+        $this->assertSame(0, Reservation::count());
 
-        $this->get('/dashboard')->assertOk()->assertSee('整理番号')->assertSee('<svg', false);
+        // マイページに、ランキング・会員証QR・整理券の発行フォームが出る
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('ダーツ ランキング')
+            ->assertSee('<svg', false)
+            ->assertSee('整理券を受け取る');
     }
 
     public function test_登録の入力チェック(): void
@@ -62,8 +63,7 @@ class HttpTest extends TestCase
         $this->post('/register', $this->registration())->assertSessionHasErrors('nickname');
         $this->post('/register', $this->registration(['nickname' => '<script>']))->assertSessionHasErrors('nickname');
         $this->post('/register', $this->registration(['nickname' => 'a', 'password' => 'short', 'password_confirmation' => 'short']))->assertSessionHasErrors('password');
-        $this->post('/register', $this->registration(['nickname' => 'b', 'game_type' => 'golf']))->assertSessionHasErrors('game_type');
-        $this->post('/register', $this->registration(['nickname' => 'c', 'party_size' => 99]))->assertSessionHasErrors('party_size');
+        $this->post('/register', $this->registration(['nickname' => 'b', 'password_confirmation' => 'different-pass']))->assertSessionHasErrors('password');
 
         $this->assertSame(1, User::count());
     }
@@ -75,14 +75,16 @@ class HttpTest extends TestCase
         $this->assertSame(UserRole::Guest, User::where('nickname', 'たろう')->firstOrFail()->role);
     }
 
-    public function test_受付時間外に登録するとアカウントも作られない(): void
+    public function test_受付時間外でもアカウントは作れるが整理券は発行できない(): void
     {
         config(['ticket.reception.always_open' => false, 'ticket.reception.periods' => []]);
 
-        $this->post('/register', $this->registration())->assertSessionHasErrors('ticket');
+        $this->post('/register', $this->registration())->assertRedirect(route('dashboard'));
+        $this->assertSame(1, User::count());
 
-        $this->assertSame(0, User::count());
-        $this->assertGuest();
+        $this->get('/dashboard')->assertOk()->assertSee('受付時間外');
+        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        $this->assertSame(0, Reservation::count());
     }
 
     public function test_ログインとログアウト(): void

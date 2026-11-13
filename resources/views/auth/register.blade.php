@@ -1,20 +1,13 @@
 @extends('layouts.app')
 
-@section('title', '整理券を受け取る')
+@section('title', 'アカウント作成')
 
 @section('content')
     <div class="mx-auto max-w-md">
-        <h1 class="mb-1 text-2xl font-bold">整理券を受け取る</h1>
-        <p class="mb-5 text-sm text-slate-600">登録すると、その場で整理券が発行されます。</p>
-
-        @unless ($isOpen)
-            <div class="card mb-5">
-                <p class="font-bold text-rose-700">ただいま受付時間外です。</p>
-                @if ($receptionLabels)
-                    <p class="mt-2 text-sm text-slate-600">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
-                @endif
-            </div>
-        @endunless
+        <h1 class="mb-1 text-2xl font-bold">アカウント作成</h1>
+        <p class="mb-5 text-sm text-slate-600">
+            整理券の受け取りと、ダーツのランキングへの参加に使います。同じ組の方も、ランキングに載るには1人ずつ作成してください。
+        </p>
 
         <form method="POST" action="{{ route('register') }}" class="card space-y-5">
             @csrf
@@ -23,7 +16,7 @@
                 <label for="nickname" class="field-label">ニックネーム</label>
                 <input id="nickname" name="nickname" type="text" value="{{ old('nickname') }}" maxlength="20"
                     autocomplete="username" required class="field-input">
-                <p class="mt-1 text-xs text-slate-500">20文字まで。お店で呼ぶときに使います。本名は入れないでください。</p>
+                <p class="mt-1 text-xs text-slate-500">20文字まで。お店での呼び出しと、ランキングに表示されます。本名は入れないでください。</p>
             </div>
 
             <div>
@@ -39,13 +32,11 @@
                     autocomplete="new-password" required class="field-input">
             </div>
 
-            @include('partials.ticket-fields')
-
-            <button type="submit" class="btn btn-primary w-full" @disabled(! $isOpen)>登録して整理券を受け取る</button>
+            <button type="submit" class="btn btn-primary w-full">アカウントを作成する</button>
         </form>
 
         <p class="mt-5 text-center text-sm">
-            登録済みの方は <a href="{{ route('login') }}" class="font-bold text-indigo-700 underline">ログイン</a>
+            作成済みの方は <a href="{{ route('login') }}" class="font-bold text-indigo-700 underline">ログイン</a>
         </p>
     </div>
 @endsection
