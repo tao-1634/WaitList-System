@@ -85,9 +85,7 @@ class ReservationService
     }
 
     /**
-     * 本人による取り消し。順番待ち（reserved）のあいだだけできる。
-     * 呼び出したあとは、店舗が台を空けて待っているので、本人からは取り消せない
-     * （来店がなければ、30分後に自動で不在になる。店舗が「不在にする」を押してもよい）。
+     * 本人による取り消し。順番待ち・呼び出し中のときだけできる。
      */
     public function cancel(User $user): Reservation
     {
@@ -101,10 +99,6 @@ class ReservationService
 
             if ($reservation === null) {
                 throw new TicketException('取り消せる整理券がありません。');
-            }
-
-            if ($reservation->status === ReservationStatus::Calling) {
-                throw new TicketException('お呼び出し中は取り消せません。');
             }
 
             if ($reservation->status === ReservationStatus::Entering) {
