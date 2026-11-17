@@ -12,7 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 /**
- * 店舗画面（待機列・呼び出し・退店）。
+ * 店舗画面（待機列・呼び出し・入店・退店）。
  */
 class QueueController extends Controller
 {
@@ -37,6 +37,18 @@ class QueueController extends Controller
             $reservation = $this->reservations->callNext($game);
 
             return "{$game->label()}：{$reservation->id}番のお客様を呼び出しました。";
+        });
+    }
+
+    /**
+     * 到着済み（台待ち）のお客様を入店させる。
+     */
+    public function enter(Reservation $reservation): RedirectResponse
+    {
+        return $this->run(function () use ($reservation) {
+            $this->reservations->enter($reservation);
+
+            return "{$reservation->id}番を入店にしました。";
         });
     }
 

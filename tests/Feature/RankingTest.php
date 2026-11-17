@@ -302,10 +302,10 @@ class RankingTest extends TestCase
         app(ReservationService::class)->create($me, GameType::Darts, 1);
 
         $this->actingAs($me);
-        $this->get('/ranking')->assertOk()->assertDontSee('お呼び出し中です');
+        $this->get('/ranking')->assertOk()->assertDontSee('お呼び出し済みです');
 
         app(ReservationService::class)->callNext(GameType::Darts);
-        $this->get('/ranking')->assertOk()->assertSee('お呼び出し中です');
+        $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
     }
 
     public function test_集計ページに全員のランキングと来店の集計が出る(): void

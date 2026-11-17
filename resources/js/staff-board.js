@@ -30,6 +30,20 @@ if (board) {
         }
     }
 
+    // ボタンの二度押し対策。
+    // 同じフォームが続けて2回送られると、「呼び出す」なら2組を呼び出してしまう。
+    // 1回送ったフォームには印を付けて、2回目は止める（画面が更新されるとフォームごと入れ替わるので、印も消える）。
+    board.addEventListener('submit', (event) => {
+        // 確認ダイアログで「キャンセル」を押したときは、送られていないので印を付けない
+        if (event.defaultPrevented) return;
+
+        if (event.target.dataset.sent) {
+            event.preventDefault();
+            return;
+        }
+        event.target.dataset.sent = '1';
+    });
+
     setInterval(refresh, interval);
     document.addEventListener('visibilitychange', refresh);
 }

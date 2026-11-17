@@ -49,6 +49,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::get('/', [QueueController::class, 'index'])->name('index');
     Route::get('/board', [QueueController::class, 'board'])->name('board');
     Route::post('/call/{game}', [QueueController::class, 'call'])->name('call');
+    Route::post('/reservations/{reservation}/enter', [QueueController::class, 'enter'])->name('enter');
     Route::post('/reservations/{reservation}/checkout', [QueueController::class, 'checkOut'])->name('checkout');
     Route::post('/reservations/{reservation}/absent', [QueueController::class, 'absent'])->name('absent');
 

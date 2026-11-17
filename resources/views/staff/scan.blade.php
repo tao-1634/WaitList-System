@@ -8,7 +8,7 @@
     <div id="scanner" class="mx-auto max-w-md space-y-5">
         <h1 class="text-2xl font-bold">入店照合</h1>
 
-        {{-- 照合の結果。成功は緑、失敗は赤で大きく出す。 --}}
+        {{-- 照合の結果。入店は緑、満台で待ってもらうときは茶色、失敗は赤で大きく出す。 --}}
         <div id="scan-result" role="alert" class="hidden rounded-2xl px-5 py-8 text-center text-white">
             <p id="scan-result-message" class="text-3xl font-black"></p>
             <p id="scan-result-detail" class="mt-2 text-lg font-bold"></p>
@@ -25,6 +25,13 @@
                         <path d="M4 12.5l5.5 5.5L20 7" />
                     </svg>
                     <p class="mt-2 text-7xl font-black">成功</p>
+                </div>
+            </div>
+            {{-- 満台だったとき（到着だけ記録した）。成功とは色を変えて、入店ではないことがわかるようにする --}}
+            <div id="camera-waiting" class="hidden">
+                <div class="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-xl bg-amber-700 text-white">
+                    <p class="text-6xl font-black">満台</p>
+                    <p class="mt-3 text-xl font-bold">到着を記録しました</p>
                 </div>
             </div>
         </section>

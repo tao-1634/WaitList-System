@@ -18,6 +18,7 @@ if (root) {
     const cameraButton = document.getElementById('camera-toggle');
     const cameraNote = document.getElementById('camera-note');
     const cameraSuccess = document.getElementById('camera-success');
+    const cameraWaiting = document.getElementById('camera-waiting');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
     let busy = false;        // 照合の通信中は、次の読み取りを受け付けない
@@ -25,34 +26,40 @@ if (root) {
     let lastAt = 0;
     let hideTimer = null;
 
-    function show(ok, message, detail = '') {
-        result.classList.remove('hidden', 'bg-emerald-600', 'bg-rose-600');
-        result.classList.add(ok ? 'bg-emerald-600' : 'bg-rose-600');
+    // 結果ごとの色。entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった
+    const colors = { entered: 'bg-emerald-600', waiting: 'bg-amber-700', error: 'bg-rose-600' };
+
+    function show(state, message, detail = '') {
+        result.classList.remove('hidden', ...Object.values(colors));
+        result.classList.add(colors[state]);
         resultMessage.textContent = message;
         resultDetail.textContent = detail;
         result.scrollIntoView({ block: 'start', behavior: 'smooth' });
 
         clearTimeout(hideTimer);
+        cameraSuccess.classList.add('hidden');
+        cameraWaiting.classList.add('hidden');
 
-        if (ok) {
-            // 成功したらカメラを止めて、結果を出したままにする。
-            // （カメラの映像が動き続けていると、成功したのかどうかがわかりにくいため）
-            // 次のお客様を読むときは、もう一度ボタンを押す。
-            if (camera.active) stopCamera();
-            cameraButton.textContent = '次のお客様を読み取る';
-            // カメラの映像があった場所に、大きく「成功」と出す
-            cameraSuccess.classList.remove('hidden');
-        } else {
-            cameraSuccess.classList.add('hidden');
+        if (state === 'error') {
             // 失敗のときは、すぐ読み直せるようにカメラは動かしたまま。表示は4秒で消す。
             hideTimer = setTimeout(hideResult, 4000);
+            return;
         }
+
+        // 照合できたらカメラを止めて、結果を出したままにする。
+        // （カメラの映像が動き続けていると、照合できたのかどうかがわかりにくいため）
+        // 次のお客様を読むときは、もう一度ボタンを押す。
+        if (camera.active) stopCamera();
+        cameraButton.textContent = '次のお客様を読み取る';
+        // カメラの映像があった場所に、大きく「成功」か「満台」と出す
+        (state === 'entered' ? cameraSuccess : cameraWaiting).classList.remove('hidden');
     }
 
     function hideResult() {
         clearTimeout(hideTimer);
         result.classList.add('hidden');
         cameraSuccess.classList.add('hidden');
+        cameraWaiting.classList.add('hidden');
     }
 
     async function checkIn(code) {
@@ -83,9 +90,12 @@ if (root) {
             }
 
             const data = await response.json();
-            show(response.ok && data.ok === true, data.message ?? '照合できませんでした。', data.detail ?? '');
+            const ok = response.ok && data.ok === true;
+            // 満台のときは、入店ではなく「到着の記録」になる（data.result が waiting）
+            const state = ok ? (data.result === 'waiting' ? 'waiting' : 'entered') : 'error';
+            show(state, data.message ?? '照合できませんでした。', data.detail ?? '');
         } catch {
-            show(false, '通信エラーです。もう一度読み取ってください。');
+            show('error', '通信エラーです。もう一度読み取ってください。');
         } finally {
             busy = false;
             input.value = '';

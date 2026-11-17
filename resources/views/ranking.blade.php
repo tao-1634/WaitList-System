@@ -10,7 +10,7 @@
     {{--
         id="dashboard" と data-* は resources/js/dashboard.js が使う。
         ランキングを見ているあいだも数秒おきに整理券の状態を確認して、
-        呼び出されたらページを読み直し、下の「お呼び出し中です」を出す。
+        呼び出されたらページを読み直し、下の「お呼び出し済みです」を出す。
     --}}
     <div id="dashboard" class="mx-auto max-w-md space-y-5"
         data-status-url="{{ route('dashboard.status') }}"
@@ -20,9 +20,9 @@
         @include('partials.guest-nav')
 
         @if ($reservation?->status === ReservationStatus::Calling)
-            <a href="{{ route('dashboard') }}" class="block rounded-xl bg-amber-100 px-4 py-4 text-center ring-2 ring-amber-400">
-                <span class="block text-xl font-black text-amber-900">お呼び出し中です</span>
-                <span class="mt-1 block text-sm font-bold text-amber-900">ここを押して、マイページの会員証QRをスタッフに見せてください。</span>
+<a href="{{ route('dashboard') }}" class="block rounded-xl bg-rose-600 px-4 py-4 text-center text-white ring-2 ring-rose-700">
+                <span class="block text-xl font-black">お呼び出し済みです</span>
+                <span class="mt-1 block text-sm font-bold">ここを押して、マイページの会員証QRをスタッフに見せてください。</span>
             </a>
         @endif
 

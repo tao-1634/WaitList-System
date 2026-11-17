@@ -36,11 +36,22 @@
                         @break
 
                     @case(ReservationStatus::Calling)
-                        <div class="mt-4 rounded-xl bg-amber-100 px-4 py-4 ring-2 ring-amber-400">
-                            <p class="text-xl font-black text-amber-900">お呼び出し中です</p>
-                            <p class="mt-1 text-3xl font-black tabular-nums text-amber-900"
+                        {{-- 呼び出されたことに気づいてもらえるように、赤で強く出す --}}
+                        <div class="mt-4 rounded-xl bg-rose-600 px-4 py-4 text-white ring-2 ring-rose-700">
+                            <p class="text-2xl font-black">お呼び出し済みです</p>
+                            <p class="mt-1 text-3xl font-black tabular-nums"
                                 data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></p>
-                            <p class="mt-1 text-sm font-bold text-amber-900">以内にお店までお越しください。</p>
+                            <p class="mt-1 text-sm font-bold">以内にお店までお越しください。</p>
+                        </div>
+                        @break
+
+                    @case(ReservationStatus::Arrived)
+                        {{-- 来店したが満台だったとき。30分の期限は止まっている。 --}}
+                        <div class="mt-4 rounded-xl bg-sky-100 px-4 py-4 ring-2 ring-sky-400">
+                            <p class="text-xl font-black text-sky-900">到着を確認しました</p>
+                            <p class="mt-1 text-sm font-bold text-sky-900">
+                                ただいま満台です。台が空きしだい、スタッフが優先してご案内します。お店の近くでお待ちください。
+                            </p>
                         </div>
                         @break
 

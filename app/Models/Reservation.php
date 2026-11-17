@@ -20,10 +20,10 @@ class Reservation extends Model
     {
         return [
             'game_type' => GameType::class,
-            'calling_game' => GameType::class,
             'status' => ReservationStatus::class,
             'party_size' => 'integer',
             'called_at' => 'datetime',
+            'arrived_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'checked_out_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -37,16 +37,18 @@ class Reservation extends Model
 
     /**
      * ステータスを変えるときは、必ずこのメソッドを通す。
-     * UNIQUE制約用の2つの列（マイグレーション参照）を、ステータスと一緒に更新するため。
+     * UNIQUE制約用の列（active_user_id。マイグレーション参照）を、ステータスと一緒に更新するため。
      */
     public function applyStatus(ReservationStatus $status): void
     {
         $this->status = $status;
         $this->active_user_id = $status->isActive() ? $this->user_id : null;
-        $this->calling_game = $status === ReservationStatus::Calling ? $this->game_type : null;
     }
 
-    /** 呼び出しの期限（called_at ＋ 30分）。呼び出し中でなければ null。 */
+    /**
+     * 呼び出しの期限（called_at ＋ 30分）。呼び出し中でなければ null。
+     * 到着済み（arrived）になったら期限は止まるので、これも null。
+     */
     public function callDeadline(): ?CarbonInterface
     {
         if ($this->status !== ReservationStatus::Calling || $this->called_at === null) {

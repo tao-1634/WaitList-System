@@ -227,7 +227,7 @@ class HttpTest extends TestCase
         $this->post('/staff/call/darts')->assertRedirect(route('staff.index'))->assertSessionHas('status');
         $this->assertSame(ReservationStatus::Calling, $reservation->fresh()->status);
 
-        // 呼び出し中に、もう一度呼び出すとエラー
+        // 順番待ちのお客様がもういないので、もう一度呼び出すとエラー
         $this->post('/staff/call/darts')->assertSessionHasErrors('ticket');
         // 存在しないゲームは 404
         $this->post('/staff/call/golf')->assertNotFound();
@@ -240,6 +240,73 @@ class HttpTest extends TestCase
         $this->get('/staff/board')->assertOk()->assertSee('退店');
         $this->post("/staff/reservations/{$reservation->id}/checkout")->assertRedirect(route('staff.index'));
         $this->assertSame(ReservationStatus::Leaving, $reservation->fresh()->status);
+    }
+
+    public function test_遅れて来たお客様の一連の流れ(): void
+    {
+        config(['ticket.tables.darts' => 1]);
+
+        $service = app(ReservationService::class);
+        $late = User::factory()->create(['nickname' => 'おくれ']);
+        $quick = User::factory()->create(['nickname' => 'はやい']);
+        $lateTicket = $service->create($late, GameType::Darts, 2);
+        $quickTicket = $service->create($quick, GameType::Darts, 1);
+
+        $staff = User::factory()->staff()->create();
+        $this->actingAs($staff);
+
+        // 1組目を呼び出す。まだ来ていなくても、2組目を呼び出せる
+        $this->post('/staff/call/darts')->assertSessionHas('status');
+        // まだ来ていないお客様がいるときは、確認のダイアログ付きのボタンになる
+        $this->get('/staff')->assertOk()->assertSee('まだ来ていないお客様がいます');
+        $this->post('/staff/call/darts')->assertSessionHas('status');
+        $this->assertSame(2, Reservation::where('status', ReservationStatus::Calling)->count());
+
+        // 2組目が先に来て入店
+        $this->postJson('/staff/checkin', ['code' => $quick->qr_token])
+            ->assertOk()->assertJson(['ok' => true, 'result' => 'entered']);
+
+        // 1組目が遅れて来た → 満台なので、入店ではなく「到着の記録」になる
+        $this->postJson('/staff/checkin', ['code' => $late->qr_token])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'result' => 'waiting', 'message' => 'おくれ様 満台のためお待ちください']);
+        $this->assertSame(ReservationStatus::Arrived, $lateTicket->fresh()->status);
+
+        // 店舗画面に「到着済み」として出る。満台のあいだは入店させられない
+        $this->get('/staff/board')->assertOk()->assertSee('到着済み')->assertSee('入店させる');
+        $this->post("/staff/reservations/{$lateTicket->id}/enter")->assertSessionHasErrors('ticket');
+
+        // 本人の画面は「到着を確認しました」になり、30分のカウントダウンは出ない
+        $this->actingAs($late);
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'arrived', 'waiting_ahead' => null]);
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('到着を確認しました')
+            ->assertDontSee('お呼び出し済みです')
+            ->assertDontSee('data-deadline', false);
+        // 参加者は「入店させる」を押せない
+        $this->post("/staff/reservations/{$lateTicket->id}/enter")->assertForbidden();
+
+        // 退店 → 入店させる
+        $this->actingAs($staff);
+        $this->post("/staff/reservations/{$quickTicket->id}/checkout")->assertSessionHas('status');
+        $this->post("/staff/reservations/{$lateTicket->id}/enter")
+            ->assertRedirect(route('staff.index'))
+            ->assertSessionHas('status');
+        $this->assertSame(ReservationStatus::Entering, $lateTicket->fresh()->status);
+    }
+
+    public function test_呼び出されたお客様の画面は赤く呼び出し済みと出る(): void
+    {
+        $this->actingAs($user = User::factory()->create());
+        $service = app(ReservationService::class);
+        $service->create($user, GameType::Darts, 1);
+        $service->callNext(GameType::Darts);
+
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('お呼び出し済みです')
+            ->assertSee('bg-rose-600', false)
+            ->assertSee('data-deadline', false)
+            ->assertDontSee('お呼び出し中です');
     }
 
     public function test_店舗スタッフが不在にできる(): void

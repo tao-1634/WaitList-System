@@ -92,29 +92,28 @@ class ReservationFlowTest extends TestCase
         $this->assertNotNull($called->called_at);
     }
 
-    public function test_同じゲームで呼び出し中は1組だけ(): void
+    public function test_呼び出したお客様が来ていなくても空き台があれば次を呼び出せる(): void
     {
-        $this->reserve();
-        $this->reserve();
-        $this->service->callNext(GameType::Darts);
+        config(['ticket.tables.darts' => 1]);
 
-        $this->expectException(TicketException::class);
-        $this->service->callNext(GameType::Darts);
-    }
-
-    public function test_d_bのユニーク制約でも呼び出し中の重複を止める(): void
-    {
-        $this->reserve();
+        $first = $this->reserve();
         $second = $this->reserve();
-        $this->service->callNext(GameType::Darts);
+        $third = $this->reserve();
 
-        $second->applyStatus(ReservationStatus::Calling);
+        // 台は1台。1組目がまだ来ていなくても、2組目・3組目を続けて呼び出せる
+        $this->assertSame($first->id, $this->service->callNext(GameType::Darts)->id);
+        $this->assertSame($second->id, $this->service->callNext(GameType::Darts)->id);
+        $this->assertSame($third->id, $this->service->callNext(GameType::Darts)->id);
 
-        $this->expectException(UniqueConstraintViolationException::class);
-        $second->save();
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame([$first->id, $second->id, $third->id], $lane['calling']->pluck('id')->all());
+        $this->assertSame(1, $lane['free']);
+
+        // 呼び出された順に関係なく、先に来た人が入店できる
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($second->user->qr_token)->status);
     }
 
-    public function test_ダーツとビリヤードは同時に1組ずつ呼び出せる(): void
+    public function test_ダーツとビリヤードは別々に呼び出せる(): void
     {
         $this->reserve(GameType::Darts);
         $this->reserve(GameType::Billiards);
@@ -215,7 +214,6 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(ReservationStatus::Absence, $first->status);
         $this->assertNotNull($first->cancelled_at);
         $this->assertNull($first->active_user_id);
-        $this->assertNull($first->calling_game);
 
         $this->assertSame($second->id, $this->service->callNext(GameType::Darts)->id);
     }
@@ -341,16 +339,228 @@ class ReservationFlowTest extends TestCase
 
     public function test_呼び出せない理由が状況ごとに出る(): void
     {
+        config(['ticket.tables.darts' => 1]);
         $lane = fn () => $this->service->board()->firstWhere('game', GameType::Darts);
 
         $this->assertStringContainsString('順番待ち', $lane()['blockedReason']);
 
-        $this->reserve();
+        $first = $this->reserve();
+        $second = $this->reserve();
         $this->reserve();
         $this->assertNull($lane()['blockedReason']);
 
+        // 呼び出し中のお客様がいても、空き台があれば呼び出せる
         $this->service->callNext(GameType::Darts);
-        $this->assertStringContainsString('到着を待って', $lane()['blockedReason']);
+        $this->assertNull($lane()['blockedReason']);
         $this->assertSame(1, $lane()['free']);
+
+        // 満台
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($second->user->qr_token);
+        $this->assertStringContainsString('満台', $lane()['blockedReason']);
+
+        // 台は空いたが、先に到着して待っているお客様がいる
+        $this->service->checkIn($first->user->qr_token);
+        $this->service->checkOut($second);
+        $this->assertSame(1, $lane()['free']);
+        $this->assertStringContainsString('到着済み', $lane()['blockedReason']);
+
+        try {
+            $this->service->callNext(GameType::Darts);
+            $this->fail('到着済みのお客様がいるのに、次を呼び出せてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('到着済み', $e->getMessage());
+        }
+    }
+
+    // ---- 遅れて来たお客様（到着済み）の扱い ----
+
+    /**
+     * 台が1台のダーツで、A・B・Cの順に整理券を取り、A・Bを呼び出して、Bが先に入店した状態を作る。
+     * （A は呼び出されたが、まだ来ていない。$callAll が true なら、C も呼び出しておく）
+     *
+     * @return array{0: Reservation, 1: Reservation, 2: Reservation}
+     */
+    private function lateArrivalScene(bool $callAll = false): array
+    {
+        config(['ticket.tables.darts' => 1]);
+
+        $a = $this->reserve();
+        $b = $this->reserve();
+        $c = $this->reserve();
+
+        $this->service->callNext(GameType::Darts); // A
+        $this->service->callNext(GameType::Darts); // B
+        if ($callAll) {
+            $this->service->callNext(GameType::Darts); // C
+        }
+        $this->service->checkIn($b->user->qr_token); // B が先に来て入店 → 満台
+
+        return [$a, $b, $c];
+    }
+
+    public function test_遅れて来たお客様は満台なら到着済みになり期限が止まる(): void
+    {
+        [$a, $b] = $this->lateArrivalScene();
+
+        $this->travel(20)->minutes();
+        $arrived = $this->service->checkIn($a->user->qr_token);
+
+        $this->assertSame(ReservationStatus::Arrived, $arrived->status);
+        $this->assertNotNull($arrived->arrived_at);
+        $this->assertNull($arrived->checked_in_at);
+        $this->assertSame($a->user_id, $arrived->active_user_id); // 整理券は持ったまま
+        $this->assertNull($arrived->callDeadline());              // 期限はもうない
+        $this->assertSame(ReservationStatus::Entering, $b->fresh()->status);
+
+        // 呼び出しから30分を過ぎても、不在にならない
+        $this->travel(60)->minutes();
+        $this->assertSame(0, $this->service->expireOverdueCalls());
+        $this->assertSame(ReservationStatus::Arrived, $a->fresh()->status);
+
+        // もう一度読み取っても、満台のあいだは到着済みのまま（到着時刻も変わらない）
+        $again = $this->service->checkIn($a->user->qr_token);
+        $this->assertSame(ReservationStatus::Arrived, $again->status);
+        $this->assertTrue($arrived->arrived_at->equalTo($again->arrived_at));
+    }
+
+    public function test_到着済みのお客様は台が空いたら入店できる(): void
+    {
+        [$a, $b] = $this->lateArrivalScene();
+        $this->service->checkIn($a->user->qr_token);
+
+        // 満台のあいだは「入店させる」を押してもエラー
+        try {
+            $this->service->enter($a);
+            $this->fail('満台なのに入店できてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('満台', $e->getMessage());
+        }
+
+        $this->service->checkOut($b);
+
+        $entered = $this->service->enter($a);
+        $this->assertSame(ReservationStatus::Entering, $entered->status);
+        $this->assertNotNull($entered->checked_in_at);
+
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame([$a->id], $lane['playing']->pluck('id')->all());
+        $this->assertTrue($lane['arrived']->isEmpty());
+    }
+
+    public function test_到着済みのお客様はもう一度_q_rを読んでも入店できる(): void
+    {
+        [$a, $b] = $this->lateArrivalScene();
+        $this->service->checkIn($a->user->qr_token);
+        $this->service->checkOut($b);
+
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($a->user->qr_token)->status);
+    }
+
+    public function test_あとから到着した人は先に到着した人を追い越せない(): void
+    {
+        [$a, $b, $c] = $this->lateArrivalScene(callAll: true);
+
+        // 満台のあいだに、C、A の順に到着
+        $this->service->checkIn($c->user->qr_token);
+        $this->travel(1)->minutes();
+        $this->service->checkIn($a->user->qr_token);
+
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame([$c->id, $a->id], $lane['arrived']->pluck('id')->all()); // 到着した順
+
+        $this->service->checkOut($b);
+
+        // 台は空いたが、A は C より後に着いたので、まだ入れない（QRでもボタンでも）
+        $this->assertSame(ReservationStatus::Arrived, $this->service->checkIn($a->user->qr_token)->status);
+        try {
+            $this->service->enter($a);
+            $this->fail('先に到着した人を追い越して入店できてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('先に到着した', $e->getMessage());
+        }
+
+        $this->assertSame(ReservationStatus::Entering, $this->service->enter($c)->status);
+        $this->assertSame(1, Reservation::where('status', ReservationStatus::Entering)->count());
+    }
+
+    public function test_到着済みの人がいるあいだは今来た人も台を先取りできない(): void
+    {
+        [$a, $b, $c] = $this->lateArrivalScene(callAll: true);
+        $this->service->checkIn($a->user->qr_token); // A が到着（満台なので待つ）
+        $this->service->checkOut($b);                // 台が空く
+
+        // 空いた台は A のもの。今来た C は、入店ではなく到着済みになる
+        $this->assertSame(ReservationStatus::Arrived, $this->service->checkIn($c->user->qr_token)->status);
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($a->user->qr_token)->status);
+    }
+
+    public function test_台が2台なら到着済みの人数ぶんだけ台を取っておく(): void
+    {
+        config(['ticket.tables.darts' => 2]);
+
+        $reservations = collect(range(1, 5))->map(fn () => $this->reserve());
+        foreach (range(1, 4) as $i) {
+            $this->service->callNext(GameType::Darts);
+        }
+        [$a, $b, $c, $d, $e] = $reservations->all();
+
+        $this->service->checkIn($a->user->qr_token);
+        $this->service->checkIn($b->user->qr_token); // 2台とも埋まる
+        $this->service->checkIn($c->user->qr_token); // 到着済み
+        $this->service->checkOut($a);                // 1台空く → C のぶん
+
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame(1, $lane['free']);
+        $this->assertFalse($lane['canCall']);
+
+        $this->service->checkOut($b);                // 2台空く → 1台は C のぶん、もう1台は自由
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertTrue($lane['canCall']);
+        $this->assertSame($e->id, $this->service->callNext(GameType::Darts)->id);
+
+        // D（呼び出し中）は、C のぶんを残した1台に入れる
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($d->user->qr_token)->status);
+        // これで C のぶんの1台だけが残る。E は到着済みになる
+        $this->assertSame(ReservationStatus::Arrived, $this->service->checkIn($e->user->qr_token)->status);
+        $this->assertSame(ReservationStatus::Entering, $this->service->enter($c)->status);
+        $this->assertSame(2, Reservation::where('status', ReservationStatus::Entering)->count());
+    }
+
+    public function test_到着済みのお客様も不在にでき本人も取り消せる(): void
+    {
+        [$a, , $c] = $this->lateArrivalScene(callAll: true);
+        $this->service->checkIn($a->user->qr_token);
+        $this->service->checkIn($c->user->qr_token);
+        $this->assertSame(ReservationStatus::Arrived, $a->fresh()->status);
+        $this->assertSame(ReservationStatus::Arrived, $c->fresh()->status);
+
+        // 店舗が不在にする
+        $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($a)->status);
+        // 本人が取り消す
+        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($c->user)->status);
+
+        // どちらも整理券を持っていない状態に戻る
+        $this->assertNull($a->user->activeReservation()->first());
+        $this->assertNull($c->user->activeReservation()->first());
+        $this->assertTrue($this->service->board()->firstWhere('game', GameType::Darts)['arrived']->isEmpty());
+    }
+
+    public function test_到着済みのあいだは新しい整理券を取れない(): void
+    {
+        [$a] = $this->lateArrivalScene();
+        $this->service->checkIn($a->user->qr_token);
+
+        $this->expectException(TicketException::class);
+        $this->service->create($a->user, GameType::Billiards, 1);
+    }
+
+    public function test_到着済みでないお客様は入店させるボタンでは入れない(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->expectException(TicketException::class);
+        $this->service->enter($reservation);
     }
 }
