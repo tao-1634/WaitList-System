@@ -8,7 +8,7 @@ namespace App\Enums;
  *   reserved → calling → entering → leaving
  *      │          │  └→ arrived → entering（来店したが満台だったとき。台が空くのを待つ）
  *      │          └──→ absence（来店がないまま30分経過 or 店舗が不在にする）
- *      └──→ cancel（本人が取り消す。calling・arrived のあいだも取り消せる）
+ *      └──→ cancel（本人が取り消す。reserved・calling のあいだだけ。arrived になったら取り消せない）
  *
  * arrived は、外部設計書にはない状態。
  * 「先に呼んだお客様がまだ来ていなくても、次のお客様を呼び出せる」ようにしたため、

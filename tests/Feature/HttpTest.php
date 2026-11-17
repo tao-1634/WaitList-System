@@ -386,6 +386,10 @@ class HttpTest extends TestCase
             ->assertSee('到着を確認しました')
             ->assertDontSee('お呼び出し済みです')
             ->assertDontSee('data-deadline', false);
+        // 到着済みになったら、取り消しボタンは出ない。通信を直接送っても、サーバー側で断る
+        $this->get('/dashboard')->assertDontSee('整理券を取り消す');
+        $this->post('/reservations/cancel')->assertSessionHasErrors('ticket');
+        $this->assertSame(ReservationStatus::Arrived, $lateTicket->fresh()->status);
         // 参加者は「入店させる」を押せない
         $this->post("/staff/reservations/{$lateTicket->id}/enter")->assertForbidden();
 
@@ -405,7 +409,9 @@ class HttpTest extends TestCase
         $service->create($user, GameType::Darts, 1);
         $service->callNext(GameType::Darts);
 
+        // 呼び出し中は、まだ取り消せる
         $this->get('/dashboard')->assertOk()
+            ->assertSee('整理券を取り消す')
             ->assertSee('お呼び出し済みです')
             ->assertSee('bg-rose-600', false)
             ->assertSee('data-deadline', false)

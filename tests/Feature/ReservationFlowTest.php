@@ -527,7 +527,7 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(2, Reservation::where('status', ReservationStatus::Entering)->count());
     }
 
-    public function test_到着済みのお客様も不在にでき本人も取り消せる(): void
+    public function test_到着済みのお客様は店舗が不在にできるが本人は取り消せない(): void
     {
         [$a, , $c] = $this->lateArrivalScene(callAll: true);
         $this->service->checkIn($a->user->qr_token);
@@ -535,15 +535,27 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(ReservationStatus::Arrived, $a->fresh()->status);
         $this->assertSame(ReservationStatus::Arrived, $c->fresh()->status);
 
-        // 店舗が不在にする
-        $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($a)->status);
-        // 本人が取り消す
-        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($c->user)->status);
+        // 本人は取り消せない（台を取っておいているため）
+        try {
+            $this->service->cancel($c->user);
+            $this->fail('到着済みなのに、本人が取り消せてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('到着の確認後は取り消せません', $e->getMessage());
+        }
+        $this->assertSame(ReservationStatus::Arrived, $c->fresh()->status);
 
-        // どちらも整理券を持っていない状態に戻る
+        // 店舗は不在にできる（帰ってしまったときなど）
+        $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($a)->status);
         $this->assertNull($a->user->activeReservation()->first());
-        $this->assertNull($c->user->activeReservation()->first());
-        $this->assertTrue($this->service->board()->firstWhere('game', GameType::Darts)['arrived']->isEmpty());
+        $this->assertSame([$c->id], $this->service->board()->firstWhere('game', GameType::Darts)['arrived']->pluck('id')->all());
+    }
+
+    public function test_呼び出し中は本人が取り消せる(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($reservation->user)->status);
     }
 
     public function test_到着済みのあいだは新しい整理券を取れない(): void

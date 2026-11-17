@@ -53,6 +53,7 @@
                                 ただいま満台です。台が空きしだい、スタッフが優先してご案内します。お店の近くでお待ちください。
                             </p>
                         </div>
+                        <p class="mt-3 text-xs text-slate-500">到着の確認後は、整理券を取り消せません。お帰りの際は、スタッフにお声がけください。</p>
                         @break
 
                     @case(ReservationStatus::Entering)
@@ -60,7 +61,8 @@
                         @break
                 @endswitch
 
-                @if ($reservation->status !== ReservationStatus::Entering)
+                {{-- 取り消せるのは、店に到着する前（順番待ち・呼び出し中）だけ。サーバー側の ReservationService::cancel でも同じ判定をしている --}}
+                @if (in_array($reservation->status, [ReservationStatus::Reserved, ReservationStatus::Calling], true))
                     <form method="POST" action="{{ route('reservations.cancel') }}" class="mt-4"
                         onsubmit="return confirm('整理券を取り消します。よろしいですか？');">
                         @csrf

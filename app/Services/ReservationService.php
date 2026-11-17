@@ -93,7 +93,11 @@ class ReservationService
     }
 
     /**
-     * 本人による取り消し。入店する前（順番待ち・呼び出し中・到着済み）ならできる。
+     * 本人による取り消し。順番待ち・呼び出し中のあいだだけできる。
+     *
+     * 店に到着したあと（到着済み・プレイ中）は、本人からは取り消せない。
+     * 到着済みの人には、店舗が台を取っておいて、次の呼び出しも止めて待っている。
+     * 帰りたいときは、スタッフに声をかけてもらい、店舗画面の「不在」で取り消す。
      */
     public function cancel(User $user): Reservation
     {
@@ -107,6 +111,10 @@ class ReservationService
 
             if ($reservation === null) {
                 throw new TicketException('取り消せる整理券がありません。');
+            }
+
+            if ($reservation->status === ReservationStatus::Arrived) {
+                throw new TicketException('到着の確認後は取り消せません。スタッフにお声がけください。');
             }
 
             if ($reservation->status === ReservationStatus::Entering) {
