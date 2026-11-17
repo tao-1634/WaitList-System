@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ReservationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -164,6 +165,46 @@ class HttpTest extends TestCase
 
         $this->travel(61)->seconds();
         $this->post('/login', ['nickname' => 'hanako', 'password' => 'test-pass-123'])->assertRedirect(route('dashboard'));
+    }
+
+    public function test_ニックネームの書き方を変えてもログインの回数制限をすり抜けられない(): void
+    {
+        // MySQLは、大文字と小文字・全角と半角などを「同じ文字」として照合する（照合順序 utf8mb4_unicode_ci）。
+        // そのため、staff01 のアカウントには ｓｔａｆｆ０１ や STAFF01 と打ってもログインできる。
+        // 回数を「打たれた文字」ごとに数えていると、書き方を変えるたびに5回ずつ試せてしまう。
+        //
+        // ふだんのテスト（SQLite）は文字を厳密に比べるので、ｓｔａｆｆ０１ は「存在しない別の人」になり、この問題は起きない。
+        // そのため、MySQLで実行したときだけ確かめる。
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('MySQLの文字の比べ方（照合順序）に関するテストなので、MySQLで実行したときだけ確かめる。');
+        }
+
+        User::factory()->staff()->create(['nickname' => 'staff01', 'password' => 'correct-staff-pass-1']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['nickname' => 'staff01', 'password' => 'wrong-password']);
+        }
+
+        // ロック中は、どの書き方でも、正しいパスワードでも入れない
+        foreach (['staff01', 'ｓｔａｆｆ０１', 'STAFF01', 'Staff01'] as $variant) {
+            $this->post('/login', ['nickname' => $variant, 'password' => 'correct-staff-pass-1'])
+                ->assertSessionHasErrors('nickname');
+            $this->assertGuest();
+        }
+
+        // 書き方を変えながら間違え続けても、同じアカウントへの試行として合算される
+        $this->travel(61)->seconds();
+        foreach (['ｓｔａｆｆ０１', 'STAFF01', 'Staff01', 'sTAFF01', 'staff01'] as $variant) {
+            $this->post('/login', ['nickname' => $variant, 'password' => 'wrong-password']);
+        }
+        $this->post('/login', ['nickname' => 'staff01', 'password' => 'correct-staff-pass-1'])
+            ->assertSessionHasErrors('nickname');
+        $this->assertGuest();
+
+        // ロックが明ければ、ログインできる
+        $this->travel(61)->seconds();
+        $this->post('/login', ['nickname' => 'staff01', 'password' => 'correct-staff-pass-1'])
+            ->assertRedirect(route('staff.index'));
     }
 
     public function test_未ログインでは参加者画面も店舗画面も開けない(): void
