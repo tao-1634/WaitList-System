@@ -59,6 +59,8 @@
                             <p class="text-xs font-bold text-slate-600">上にいない人（同じ組の人など）は、会員証QRを読み取る</p>
                             <button type="button" id="player-camera" class="btn btn-quiet mt-1 w-full">会員証QRを読み取る</button>
                             <video class="mt-3 hidden w-full rounded-xl bg-black" muted playsinline></video>
+                            {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。 --}}
+                            <button type="button" id="player-camera-switch" class="btn btn-quiet mt-3 hidden w-full"></button>
                         </div>
                     </div>
 

@@ -3,73 +3,91 @@
 //   2. 専用のQRリーダー（読んだ文字がキーボード入力として入り、最後にEnterが押される）
 //   3. 整理番号の手入力
 // 2と3は同じ入力欄を使う。
+//
+// 照合の結果は、画面の中央にポップアップ（<dialog>）で出す。
 
-import { createQrCamera } from './qr-camera';
+import { createQrCamera, switchLabel } from './qr-camera';
 
 const root = document.getElementById('scanner');
 
 if (root) {
     const form = root.querySelector('form');
     const input = root.querySelector('input[name="code"]');
-    const result = document.getElementById('scan-result');
-    const resultMessage = document.getElementById('scan-result-message');
-    const resultDetail = document.getElementById('scan-result-detail');
     const video = root.querySelector('video');
     const cameraButton = document.getElementById('camera-toggle');
+    const switchButton = document.getElementById('camera-switch');
     const cameraNote = document.getElementById('camera-note');
-    const cameraSuccess = document.getElementById('camera-success');
-    const cameraWaiting = document.getElementById('camera-waiting');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
+
+    const dialog = document.getElementById('scan-dialog');
+    const dialogIcon = document.getElementById('scan-dialog-icon');
+    const dialogTitle = document.getElementById('scan-dialog-title');
+    const dialogMessage = document.getElementById('scan-dialog-message');
+    const dialogDetail = document.getElementById('scan-dialog-detail');
+    const dialogClose = document.getElementById('scan-dialog-close');
+
+    // 結果ごとの見た目。
+    //   entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった
+    // icon は、SVGの線の形（<path> の d 属性）。
+    const styles = {
+        entered: { color: 'bg-emerald-600', title: '成功', icon: 'M4 12.5l5.5 5.5L20 7' },
+        waiting: { color: 'bg-amber-700', title: '満台', icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2' },
+        error: { color: 'bg-rose-600', title: '失敗', icon: 'M6 6l12 12M18 6L6 18' },
+    };
+
+    /** 失敗のポップアップを、自動で閉じるまでの時間（ミリ秒） */
+    const ERROR_AUTO_CLOSE = 4000;
+    /**
+     * ポップアップを閉じたあと、同じQRを無視する時間（ミリ秒）。かざしたままのスマホを読み直さないため。
+     * 照合できたあとは長めにする（読み直すと「呼び出し中ではありません」と出て、失敗したように見えるため）。
+     */
+    const SAME_CODE_IGNORE = { entered: 30000, waiting: 30000, error: 8000 };
 
     let busy = false;        // 照合の通信中は、次の読み取りを受け付けない
     let lastCode = null;     // 同じQRを連続で読んでしまうのを防ぐ
-    let lastAt = 0;
-    let hideTimer = null;
-
-    // 結果ごとの色。entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった
-    const colors = { entered: 'bg-emerald-600', waiting: 'bg-amber-700', error: 'bg-rose-600' };
+    let ignoreUntil = 0;
+    let lastState = 'error'; // 直前の結果（閉じたあとに無視する時間を決めるために覚えておく）
+    let closeTimer = null;
 
     function show(state, message, detail = '') {
-        result.classList.remove('hidden', ...Object.values(colors));
-        result.classList.add(colors[state]);
-        resultMessage.textContent = message;
-        resultDetail.textContent = detail;
-        result.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        const style = styles[state];
+        lastState = state;
 
-        clearTimeout(hideTimer);
-        cameraSuccess.classList.add('hidden');
-        cameraWaiting.classList.add('hidden');
+        dialog.classList.remove(...Object.values(styles).map((s) => s.color));
+        dialog.classList.add(style.color);
+        dialogIcon.setAttribute('d', style.icon);
+        dialogTitle.textContent = style.title;
+        dialogMessage.textContent = message;
+        dialogDetail.textContent = detail;
 
+        clearTimeout(closeTimer);
+        if (!dialog.open) dialog.showModal();
+
+        // 失敗のときは、すぐ読み直せるように自動で閉じる。
+        // 入店できたとき・満台のときは、スタッフが確かめてから「OK」を押すまで出したままにする。
         if (state === 'error') {
-            // 失敗のときは、すぐ読み直せるようにカメラは動かしたまま。表示は4秒で消す。
-            hideTimer = setTimeout(hideResult, 4000);
-            return;
+            closeTimer = setTimeout(() => dialog.close(), ERROR_AUTO_CLOSE);
         }
-
-        // 照合できたらカメラを止めて、結果を出したままにする。
-        // （カメラの映像が動き続けていると、照合できたのかどうかがわかりにくいため）
-        // 次のお客様を読むときは、もう一度ボタンを押す。
-        if (camera.active) stopCamera();
-        cameraButton.textContent = '次のお客様を読み取る';
-        // カメラの映像があった場所に、大きく「成功」か「満台」と出す
-        (state === 'entered' ? cameraSuccess : cameraWaiting).classList.remove('hidden');
     }
 
-    function hideResult() {
-        clearTimeout(hideTimer);
-        result.classList.add('hidden');
-        cameraSuccess.classList.add('hidden');
-        cameraWaiting.classList.add('hidden');
-    }
+    dialogClose.addEventListener('click', () => dialog.close());
+
+    // 閉じたとき（OKボタン・Escキー・自動で閉じる、のどれでもここを通る）
+    dialog.addEventListener('close', () => {
+        clearTimeout(closeTimer);
+        // ここから数秒は、同じQRを読んでも無視する
+        ignoreUntil = Date.now() + SAME_CODE_IGNORE[lastState];
+        input.focus();
+    });
 
     async function checkIn(code) {
         code = code.trim();
-        if (!code || busy) return;
+        if (!code || busy || dialog.open) return;
 
-        // カメラは同じQRを1秒に何度も読むので、同じ内容は4秒間無視する
-        if (code === lastCode && Date.now() - lastAt < 4000) return;
+        // カメラは同じQRを1秒に何度も読むので、同じ内容はしばらく無視する
+        if (code === lastCode && Date.now() < ignoreUntil) return;
         lastCode = code;
-        lastAt = Date.now();
+        ignoreUntil = Date.now() + SAME_CODE_IGNORE.error;
 
         busy = true;
         try {
@@ -99,17 +117,28 @@ if (root) {
         } finally {
             busy = false;
             input.value = '';
-            input.focus();
         }
     }
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
+        // 手入力のときは、同じ番号をすぐ入れ直しても照合する
+        lastCode = null;
         checkIn(input.value);
     });
 
     // ---- カメラ ----
-    const camera = createQrCamera({ video, onCode: checkIn, isBusy: () => busy });
+    // ポップアップが出ているあいだは、カメラは動かしたまま読み取りだけ休む（閉じたらすぐ次を読める）
+    const camera = createQrCamera({ video, onCode: checkIn, isBusy: () => busy || dialog.open });
+
+    function showCameraState() {
+        cameraButton.textContent = camera.active ? 'カメラを止める' : 'カメラで読み取る';
+        cameraNote.textContent = camera.active ? '会員証QRをカメラにかざしてください。' : '';
+        switchButton.textContent = switchLabel(camera.facing);
+        switchButton.classList.toggle('hidden', !camera.active);
+    }
+
+    const cameraError = 'カメラを起動できませんでした。ブラウザでカメラを許可するか、下の入力欄を使ってください。';
 
     async function startCamera() {
         if (!camera.supported) {
@@ -117,24 +146,30 @@ if (root) {
             return;
         }
 
-        // 前のお客様の結果を消してから、次の読み取りを始める
-        hideResult();
-
         try {
             await camera.start();
-            cameraButton.textContent = 'カメラを止める';
-            cameraNote.textContent = '会員証QRをカメラにかざしてください。';
+            showCameraState();
         } catch {
-            cameraNote.textContent = 'カメラを起動できませんでした。ブラウザでカメラを許可するか、下の入力欄を使ってください。';
+            showCameraState();
+            cameraNote.textContent = cameraError;
         }
     }
 
     function stopCamera() {
         camera.stop();
-        cameraButton.textContent = 'カメラで読み取る';
-        cameraNote.textContent = '';
+        showCameraState();
         input.focus();
     }
 
     cameraButton.addEventListener('click', () => (camera.active ? stopCamera() : startCamera()));
+
+    switchButton.addEventListener('click', async () => {
+        try {
+            await camera.switchFacing();
+            showCameraState();
+        } catch {
+            showCameraState();
+            cameraNote.textContent = cameraError;
+        }
+    });
 }

@@ -217,7 +217,10 @@ class HttpTest extends TestCase
         $this->get('/dashboard')->assertRedirect(route('staff.index'));
 
         $this->get('/staff')->assertOk()->assertSee('じろう様');
-        $this->get('/staff/scan')->assertOk();
+        // 入店照合の画面には、結果を出すポップアップと、カメラの切り替えボタンがある
+        $this->get('/staff/scan')->assertOk()
+            ->assertSee('id="scan-dialog"', false)
+            ->assertSee('id="camera-switch"', false);
 
         // 呼び出す前に読み取るとエラー
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])

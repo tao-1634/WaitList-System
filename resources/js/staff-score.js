@@ -3,7 +3,7 @@
 //   2. 会員証QRをカメラで読み取る
 // 選んだ人のID（users.id）を、隠し項目 player_id に入れてフォームで送る。
 
-import { createQrCamera } from './qr-camera';
+import { createQrCamera, switchLabel } from './qr-camera';
 
 const root = document.getElementById('score-player');
 
@@ -15,6 +15,7 @@ if (root) {
     const chooser = document.getElementById('player-chooser');
     const video = root.querySelector('video');
     const cameraButton = document.getElementById('player-camera');
+    const switchButton = document.getElementById('player-camera-switch');
     const note = document.getElementById('player-note');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
@@ -28,9 +29,16 @@ if (root) {
         note.classList.toggle('font-bold', isError);
     }
 
+    // ボタンの文言と、切り替えボタンを出すかどうかを、カメラの状態に合わせる
+    function showCameraState() {
+        cameraButton.textContent = camera.active ? 'カメラを止める' : '会員証QRを読み取る';
+        switchButton.textContent = switchLabel(camera.facing);
+        switchButton.classList.toggle('hidden', !camera.active);
+    }
+
     function stopCamera() {
         camera.stop();
-        cameraButton.textContent = '会員証QRを読み取る';
+        showCameraState();
     }
 
     function select(id, nickname) {
@@ -107,9 +115,20 @@ if (root) {
 
         try {
             await camera.start();
-            cameraButton.textContent = 'カメラを止める';
+            showCameraState();
             setNote('会員証QRをカメラにかざしてください。');
         } catch {
+            showCameraState();
+            setNote('カメラを起動できませんでした。ブラウザでカメラを許可してください。', true);
+        }
+    });
+
+    switchButton.addEventListener('click', async () => {
+        try {
+            await camera.switchFacing();
+            showCameraState();
+        } catch {
+            showCameraState();
             setNote('カメラを起動できませんでした。ブラウザでカメラを許可してください。', true);
         }
     });

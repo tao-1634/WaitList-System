@@ -8,32 +8,12 @@
     <div id="scanner" class="mx-auto max-w-md space-y-5">
         <h1 class="text-2xl font-bold">入店照合</h1>
 
-        {{-- 照合の結果。入店は緑、満台で待ってもらうときは茶色、失敗は赤で大きく出す。 --}}
-        <div id="scan-result" role="alert" class="hidden rounded-2xl px-5 py-8 text-center text-white">
-            <p id="scan-result-message" class="text-3xl font-black"></p>
-            <p id="scan-result-detail" class="mt-2 text-lg font-bold"></p>
-        </div>
-
         <section class="card space-y-3">
             <button type="button" id="camera-toggle" class="btn btn-primary w-full">カメラで読み取る</button>
             <p id="camera-note" class="text-sm text-slate-600"></p>
             <video class="hidden w-full rounded-xl bg-black" muted playsinline></video>
-            {{-- 照合に成功したとき、カメラの映像のかわりにここへ大きく出す --}}
-            <div id="camera-success" class="hidden">
-                <div class="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-xl bg-emerald-600 text-white">
-                    <svg class="h-24 w-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4 12.5l5.5 5.5L20 7" />
-                    </svg>
-                    <p class="mt-2 text-7xl font-black">成功</p>
-                </div>
-            </div>
-            {{-- 満台だったとき（到着だけ記録した）。成功とは色を変えて、入店ではないことがわかるようにする --}}
-            <div id="camera-waiting" class="hidden">
-                <div class="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-xl bg-amber-700 text-white">
-                    <p class="text-6xl font-black">満台</p>
-                    <p class="mt-3 text-xl font-bold">到着を記録しました</p>
-                </div>
-            </div>
+            {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。選んだ向きは端末が覚える。 --}}
+            <button type="button" id="camera-switch" class="btn btn-quiet hidden w-full"></button>
         </section>
 
         <section class="card">
@@ -48,4 +28,23 @@
             </p>
         </section>
     </div>
+
+    {{--
+        照合の結果を出すポップアップ。動きは resources/js/staff-scan.js。
+          緑＝入店できた／茶色＝満台なので到着だけ記録した／赤＝照合できなかった（呼び出し中ではない、など）
+        <dialog> は、HTMLに標準で用意されているポップアップ用の部品。
+        開いているあいだは、うしろの画面を操作できない。Escキーでも閉じられる。
+    --}}
+    <dialog id="scan-dialog" aria-labelledby="scan-dialog-title" aria-describedby="scan-dialog-message"
+        class="m-auto w-[min(92vw,28rem)] rounded-3xl text-white shadow-2xl backdrop:bg-slate-900/70">
+        <div class="px-6 py-8 text-center">
+            <svg class="mx-auto h-24 w-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path id="scan-dialog-icon" d="" />
+            </svg>
+            <p id="scan-dialog-title" class="mt-2 text-7xl font-black"></p>
+            <p id="scan-dialog-message" class="mt-4 text-2xl font-black text-balance"></p>
+            <p id="scan-dialog-detail" class="mt-2 text-base font-bold"></p>
+            <button type="button" id="scan-dialog-close" class="btn mt-6 w-full bg-white text-slate-900 hover:bg-slate-100">OK</button>
+        </div>
+    </dialog>
 @endsection
