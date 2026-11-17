@@ -45,12 +45,20 @@ class ScoreController extends Controller
      */
     public function player(Request $request): JsonResponse
     {
-        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:100']])['code']);
+        // この店の会員証ではないQR（ほかのサイトのQRコードなど）は、どれも同じメッセージで返す。
+        // スタッフのアカウントのQRも、スコアを記録できないので同じ扱い。
+        $invalid = response()->json(['ok' => false, 'message' => '無効なQRコードです。'], 422);
 
-        $player = $this->guests()->where('qr_token', $code)->first();
+        // $request->validate() に任せると、Laravelの英語のメッセージがそのまま画面に出てしまうので、自分で返す
+        $code = $request->input('code');
+        if (! is_string($code) || trim($code) === '' || mb_strlen($code) > 100) {
+            return $invalid;
+        }
+
+        $player = $this->guests()->where('qr_token', trim($code))->first();
 
         if ($player === null) {
-            return response()->json(['ok' => false, 'message' => 'この店の会員証QRではありません。'], 422);
+            return $invalid;
         }
 
         return response()->json(['ok' => true, 'id' => $player->id, 'nickname' => $player->nickname]);

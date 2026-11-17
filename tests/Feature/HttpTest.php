@@ -266,7 +266,7 @@ class HttpTest extends TestCase
         // 呼び出す前に読み取るとエラー
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
             ->assertStatus(422)
-            ->assertJson(['ok' => false, 'message' => '呼び出し中ではありません。']);
+            ->assertJson(['ok' => false, 'message' => 'まだ呼び出されていません。']);
 
         $this->post('/staff/call/darts')->assertRedirect(route('staff.index'))->assertSessionHas('status');
         $this->assertSame(ReservationStatus::Calling, $reservation->fresh()->status);
@@ -284,6 +284,65 @@ class HttpTest extends TestCase
         $this->get('/staff/board')->assertOk()->assertSee('退店');
         $this->post("/staff/reservations/{$reservation->id}/checkout")->assertRedirect(route('staff.index'));
         $this->assertSame(ReservationStatus::Leaving, $reservation->fresh()->status);
+    }
+
+    public function test_入店照合のエラーは状況に合った日本語で出る(): void
+    {
+        config(['ticket.tables.darts' => 1]);
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create(['nickname' => 'たろう']);
+        $noTicket = User::factory()->create();
+        $staff = User::factory()->staff()->create();
+        $this->actingAs($staff);
+
+        $scan = fn (mixed $code) => $this->postJson('/staff/checkin', ['code' => $code])->assertStatus(422)->assertJson(['ok' => false]);
+
+        // この店の会員証ではないQR（ほかのサイトのURLなど）
+        $scan('https://example.com/')->assertJson(['message' => '無効なQRコードです。']);
+        // 長すぎる・文字ではない など、入力チェックで止まるもの（英語のメッセージをそのまま出さない）
+        $scan('https://example.com/'.str_repeat('a', 200))->assertJson(['message' => '無効なQRコードです。']);
+        $scan(['a', 'b'])->assertJson(['message' => '無効なQRコードです。']);
+        $scan('')->assertJson(['message' => 'QRコードを読み取るか、整理番号を入力してください。']);
+
+        // 存在しない整理番号
+        $scan('999')->assertJson(['message' => '999番の整理券はありません。']);
+        // 会員証は本物だが、整理券を持っていない
+        $scan($noTicket->qr_token)->assertJson(['message' => '整理券をお持ちではありません。']);
+
+        // 整理券の状態ごと
+        $ticket = $service->create($guest, GameType::Darts, 1);
+        $scan($guest->qr_token)->assertJson(['message' => 'まだ呼び出されていません。']);
+
+        $service->callNext(GameType::Darts);
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertOk();
+        $scan($guest->qr_token)->assertJson(['message' => 'すでに入店しています。']);
+
+        $service->checkOut($ticket);
+        $scan($guest->qr_token)->assertJson(['message' => '退店済みの整理券です。']);
+        $scan((string) $ticket->id)->assertJson(['message' => '退店済みの整理券です。']);
+
+        // 30分を過ぎて不在になったとき
+        $second = $service->create($guest, GameType::Darts, 1);
+        $service->callNext(GameType::Darts);
+        $this->travel(31)->minutes();
+        $scan($guest->qr_token)->assertJson(['message' => '呼び出しから時間が過ぎたため、取り消された整理券です。']);
+        $this->assertSame(ReservationStatus::Absence, $second->fresh()->status);
+
+        // 本人が取り消したとき
+        $third = $service->create($guest, GameType::Darts, 1);
+        $service->cancel($guest);
+        $scan((string) $third->id)->assertJson(['message' => '取り消された整理券です。']);
+    }
+
+    public function test_スコア入力の_q_r読み取りのエラーも日本語で出る(): void
+    {
+        $this->actingAs(User::factory()->staff()->create());
+
+        foreach (['https://example.com/', 'https://example.com/'.str_repeat('a', 200), ['a']] as $code) {
+            $this->postJson('/staff/scores/player', ['code' => $code])
+                ->assertStatus(422)
+                ->assertJson(['ok' => false, 'message' => '無効なQRコードです。']);
+        }
     }
 
     public function test_遅れて来たお客様の一連の流れ(): void

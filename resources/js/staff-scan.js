@@ -107,6 +107,14 @@ if (root) {
                 return;
             }
 
+            // サーバーが用意した返事は、200（照合できた）と 422（照合できない理由つき）だけ。
+            // それ以外（500 = サーバーの不具合、429 = 短時間に送りすぎ、など）は、
+            // 中身が英語や内部の情報のことがあるので、そのまま画面に出さない。
+            if (response.status !== 200 && response.status !== 422) {
+                show('error', 'エラーが起きました。もう一度読み取ってください。');
+                return;
+            }
+
             const data = await response.json();
             const ok = response.ok && data.ok === true;
             // 満台のときは、入店ではなく「到着の記録」になる（data.result が waiting）

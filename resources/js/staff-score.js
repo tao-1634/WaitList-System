@@ -79,6 +79,12 @@ if (root) {
                 return;
             }
 
+            // サーバーが用意した返事（200 と 422）以外は、中身をそのまま画面に出さない
+            if (response.status !== 200 && response.status !== 422) {
+                setNote('エラーが起きました。もう一度読み取ってください。', true);
+                return;
+            }
+
             const data = await response.json();
 
             if (response.ok && data.ok === true) {

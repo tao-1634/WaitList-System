@@ -172,7 +172,7 @@ class ReservationFlowTest extends TestCase
             $this->service->checkIn($waiting->user->qr_token);
             $this->fail('呼ばれていないのに入店できてしまった');
         } catch (TicketException $e) {
-            $this->assertSame('呼び出し中ではありません。', $e->getMessage());
+            $this->assertSame('まだ呼び出されていません。', $e->getMessage());
         }
 
         $this->assertSame(ReservationStatus::Reserved, $waiting->fresh()->status);
@@ -184,7 +184,7 @@ class ReservationFlowTest extends TestCase
         $this->reserve();
         $this->service->callNext(GameType::Darts);
 
-        $this->expectException(TicketException::class);
+        $this->expectExceptionObject(new TicketException('無効なQRコードです。'));
         $this->service->checkIn('not-a-real-token');
     }
 

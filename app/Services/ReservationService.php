@@ -33,6 +33,10 @@ class ReservationService
      * cronは使わない。画面の表示や操作の前にこのメソッドを呼ぶことで、
      * 「DBに記録した called_at」と「今の時刻」を比べて、その場で更新する。
      *
+     * 各メソッドは、トランザクションを始める「前」にこれを呼ぶ。
+     * トランザクションの中で呼ぶと、そのあとルール違反のエラー（例: 取り消された整理券です）になったとき、
+     * この更新まで一緒に取り消されて（ロールバック）、不在にならないまま残ってしまうため。
+     *
      * 対象は calling だけ。来店して台を待っている人（arrived）は、期限が止まっているので対象外。
      *
      * @return int 不在にした件数
@@ -69,9 +73,9 @@ class ReservationService
 
         $alreadyHas = 'すでに整理券をお持ちです。';
 
-        return $this->guardUnique($alreadyHas, fn () => DB::transaction(function () use ($user, $game, $partySize, $alreadyHas) {
-            $this->expireOverdueCalls();
+        $this->expireOverdueCalls();
 
+        return $this->guardUnique($alreadyHas, fn () => DB::transaction(function () use ($user, $game, $partySize, $alreadyHas) {
             // 同じアカウントからの同時リクエストを、ここで1つずつに並ばせる
             User::query()->whereKey($user->getKey())->lockForUpdate()->first();
 
@@ -93,9 +97,9 @@ class ReservationService
      */
     public function cancel(User $user): Reservation
     {
-        return DB::transaction(function () use ($user) {
-            $this->expireOverdueCalls();
+        $this->expireOverdueCalls();
 
+        return DB::transaction(function () use ($user) {
             $reservation = Reservation::query()
                 ->where('active_user_id', $user->getKey())
                 ->lockForUpdate()
@@ -126,9 +130,9 @@ class ReservationService
      */
     public function callNext(GameType $game): Reservation
     {
-        return DB::transaction(function () use ($game) {
-            $this->expireOverdueCalls();
+        $this->expireOverdueCalls();
 
+        return DB::transaction(function () use ($game) {
             $lane = $this->lockLane($game);
 
             $reason = $this->callBlockedReason(
@@ -155,7 +159,7 @@ class ReservationService
 
     /**
      * 入店照合。会員証QRの中身（ランダムな文字列）か、整理番号（数字）を受け取る。
-     * 呼び出されている本人だけが通る。それ以外はエラーにして、DBは変更しない。
+     * 呼び出されている本人だけが通る。それ以外は、理由をつけたエラーにして、DBは変更しない。
      *
      * 結果は2通り（戻り値の status で見分ける）:
      *   - entering … 台が空いていたので、入店した
@@ -165,23 +169,19 @@ class ReservationService
     {
         $code = trim($code);
 
+        $this->expireOverdueCalls();
+
         return DB::transaction(function () use ($code) {
-            $this->expireOverdueCalls();
-
-            $notCalled = '呼び出し中ではありません。';
-
-            // まず、どのゲームの予約かを調べる（ここではロックしない）
+            // まず、どの整理券かを調べる（ここではロックしない。見つからなければ、理由つきのエラーになる）
             $found = $this->findForCheckIn($code);
-            if ($found === null) {
-                throw new TicketException($notCalled);
-            }
 
-            // そのゲームの予約をまとめてロックしてから、最新の状態で判定する
+            // そのゲームの予約をまとめてロックしてから、最新の状態で判定する。
+            // ロックした中にいない＝もう終わった整理券なので、その状態を読み直す。
             $lane = $this->lockLane($found->game_type);
-            $reservation = $lane->firstWhere('id', $found->getKey());
+            $reservation = $lane->firstWhere('id', $found->getKey()) ?? $found->fresh();
 
-            if ($reservation === null || ! in_array($reservation->status, [ReservationStatus::Calling, ReservationStatus::Arrived], true)) {
-                throw new TicketException($notCalled);
+            if ($reason = $this->checkInBlockedReason($reservation->status)) {
+                throw new TicketException($reason);
             }
 
             return $this->admit($reservation, $lane);
@@ -194,9 +194,9 @@ class ReservationService
      */
     public function enter(Reservation $reservation): Reservation
     {
-        return DB::transaction(function () use ($reservation) {
-            $this->expireOverdueCalls();
+        $this->expireOverdueCalls();
 
+        return DB::transaction(function () use ($reservation) {
             $lane = $this->lockLane($reservation->game_type);
             $fresh = $lane->firstWhere('id', $reservation->getKey());
 
@@ -385,24 +385,46 @@ class ReservationService
     }
 
     /**
-     * 読み取った文字列から予約を探す。数字だけなら整理番号、それ以外は会員証QRとして扱う。
+     * 読み取った文字列から整理券を探す。数字だけなら整理番号、それ以外は会員証QRとして扱う。
+     * 見つからないときは、スタッフに見せる理由をつけてエラーにする。
+     *
+     * 会員証QRのときは、その人の「終わっていない整理券」を返す。なければ、いちばん新しい整理券を返す
+     * （「退店済みです」「取り消されています」のように、理由を伝えるため）。
      */
-    private function findForCheckIn(string $code): ?Reservation
+    private function findForCheckIn(string $code): Reservation
     {
-        if ($code === '') {
-            return null;
-        }
-
+        // 整理番号（手入力）
         if (preg_match('/\A[0-9]{1,9}\z/', $code) === 1) {
-            return Reservation::query()->find((int) $code);
+            return Reservation::query()->find((int) $code)
+                ?? throw new TicketException(((int) $code).'番の整理券はありません。');
         }
 
-        $user = User::query()->where('qr_token', $code)->first();
+        // 会員証QR。登録されている文字列と一致しなければ、この店の会員証ではない
+        // （ほかのサイトのQRコードを読んだ、読み取りに失敗して文字が欠けた、など）。
+        $user = $code === '' ? null : User::query()->where('qr_token', $code)->first();
         if ($user === null) {
-            return null;
+            throw new TicketException('無効なQRコードです。');
         }
 
-        return Reservation::query()->where('active_user_id', $user->getKey())->first();
+        return Reservation::query()->where('active_user_id', $user->getKey())->first()
+            ?? $user->reservations()->latest('id')->first()
+            ?? throw new TicketException('整理券をお持ちではありません。');
+    }
+
+    /**
+     * その状態の整理券では入店できない理由。入店できる状態（呼び出し中・到着済み）なら null。
+     */
+    private function checkInBlockedReason(ReservationStatus $status): ?string
+    {
+        return match ($status) {
+            ReservationStatus::Calling, ReservationStatus::Arrived => null,
+            ReservationStatus::Reserved => 'まだ呼び出されていません。',
+            ReservationStatus::Entering => 'すでに入店しています。',
+            ReservationStatus::Leaving => '退店済みの整理券です。',
+            ReservationStatus::Cancel => '取り消された整理券です。',
+            // 30分を過ぎたとき。店舗が「不在」を押したときも、ここに来る
+            ReservationStatus::Absence => '呼び出しから時間が過ぎたため、取り消された整理券です。',
+        };
     }
 
     /**
@@ -417,9 +439,9 @@ class ReservationService
         string $timestamp,
         string $error,
     ): Reservation {
-        return DB::transaction(function () use ($reservation, $from, $to, $timestamp, $error) {
-            $this->expireOverdueCalls();
+        $this->expireOverdueCalls();
 
+        return DB::transaction(function () use ($reservation, $from, $to, $timestamp, $error) {
             // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す
             $fresh = Reservation::query()->lockForUpdate()->find($reservation->getKey());
 

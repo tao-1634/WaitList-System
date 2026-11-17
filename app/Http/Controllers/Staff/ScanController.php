@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\ReservationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 /**
@@ -27,7 +28,19 @@ class ScanController extends Controller
      */
     public function store(Request $request, ReservationService $reservations): JsonResponse
     {
-        $data = $request->validate(['code' => ['required', 'string', 'max:100']]);
+        // 入力チェック。止まったときも、ほかのエラーと同じ形（ok・message）の日本語で返す
+        // （$request->validate() に任せると、Laravelの英語のメッセージが、別の形で返ってしまう）。
+        // 会員証QRは40文字なので、100文字を超えるもの（ほかのサイトのURLなど）は、この店のQRではない。
+        $validator = Validator::make($request->all(), ['code' => ['required', 'string', 'max:100']], [
+            'code.required' => 'QRコードを読み取るか、整理番号を入力してください。',
+            'code' => '無効なQRコードです。',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['ok' => false, 'message' => $validator->errors()->first()], 422);
+        }
+
+        $data = $validator->validated();
 
         try {
             $reservation = $reservations->checkIn($data['code']);
