@@ -1,6 +1,10 @@
 {{-- スコアの入力項目（新規入力と修正の両方で使う）。$score は修正のときだけ渡される。 --}}
 @php
-    $currentGame = (int) old('game', $score?->game->value ?? 301);
+    // 入力エラーで戻ってきたときの値。数字でないもの（配列を送りつけられた場合など）は使わない。
+    // そのまま {{ }} に渡すと、配列は文字にできずに画面が500エラーになるため。
+    $oldNumber = fn (string $key, int|string|null $default) => is_numeric($value = old($key, $default)) ? $value : $default;
+
+    $currentGame = (int) $oldNumber('game', $score?->game->value ?? 301);
 @endphp
 
 <fieldset>
@@ -20,12 +24,12 @@
     <div>
         <label for="darts_thrown" class="field-label">投げた本数</label>
         <input id="darts_thrown" name="darts_thrown" type="number" inputmode="numeric" min="1" max="999" required
-            value="{{ old('darts_thrown', $score?->darts_thrown) }}" class="field-input">
+            value="{{ $oldNumber('darts_thrown', $score?->darts_thrown) }}" class="field-input">
     </div>
     <div>
         <label for="remaining_points" class="field-label">残りの点数</label>
         <input id="remaining_points" name="remaining_points" type="number" inputmode="numeric" min="0" max="501" required
-            value="{{ old('remaining_points', $score?->remaining_points) }}" class="field-input">
+            value="{{ $oldNumber('remaining_points', $score?->remaining_points) }}" class="field-input">
     </div>
 </div>
 <p class="text-xs text-slate-500">

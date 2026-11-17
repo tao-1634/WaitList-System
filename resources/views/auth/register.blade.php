@@ -14,7 +14,7 @@
 
             <div>
                 <label for="nickname" class="field-label">ニックネーム</label>
-                <input id="nickname" name="nickname" type="text" value="{{ old('nickname') }}" maxlength="20"
+                <input id="nickname" name="nickname" type="text" value="{{ is_string(old('nickname')) ? old('nickname') : '' }}" maxlength="20"
                     autocomplete="username" required class="field-input">
                 <p class="mt-1 text-xs text-slate-500">20文字まで。お店での呼び出しと、ランキングに表示されます。本名は入れないでください。</p>
             </div>

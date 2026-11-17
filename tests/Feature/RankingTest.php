@@ -139,6 +139,37 @@ class RankingTest extends TestCase
             ->assertDontSee('<datalist', false);
     }
 
+    public function test_スコア入力に配列を送りつけても画面がエラーにならない(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($this->staff());
+
+        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+
+        // 数字や文字のはずの項目に、配列（player_id[]=1 のような形）を送る。
+        // 入力エラーで元の画面に戻ったとき、その画面が500エラーにならないこと。
+        foreach (['player_id', 'game', 'darts_thrown', 'remaining_points'] as $field) {
+            $this->from('/staff/scores')
+                ->post('/staff/scores', [$field => ['1', '2']] + $valid)
+                ->assertRedirect('/staff/scores')
+                ->assertSessionHasErrors($field);
+
+            $this->get('/staff/scores')->assertOk();
+        }
+
+        // 修正の画面も同じ
+        $score = $this->score($player, DartsGame::Game301, 21, 0);
+        foreach (['game', 'darts_thrown', 'remaining_points'] as $field) {
+            $this->from("/staff/scores/{$score->id}/edit")
+                ->put("/staff/scores/{$score->id}", [$field => ['1', '2']] + $valid)
+                ->assertSessionHasErrors($field);
+
+            $this->get("/staff/scores/{$score->id}/edit")->assertOk();
+        }
+
+        $this->assertSame(1, DartScore::count());
+    }
+
     public function test_スコアの入力チェック(): void
     {
         $player = User::factory()->create(['nickname' => 'たろう']);

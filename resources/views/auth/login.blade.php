@@ -11,7 +11,7 @@
 
             <div>
                 <label for="nickname" class="field-label">ニックネーム</label>
-                <input id="nickname" name="nickname" type="text" value="{{ old('nickname') }}" maxlength="20"
+                <input id="nickname" name="nickname" type="text" value="{{ is_string(old('nickname')) ? old('nickname') : '' }}" maxlength="20"
                     autocomplete="username" required autofocus class="field-input">
             </div>
 

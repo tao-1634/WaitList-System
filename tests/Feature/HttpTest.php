@@ -68,6 +68,25 @@ class HttpTest extends TestCase
         $this->assertSame(1, User::count());
     }
 
+    public function test_登録やログインに配列を送りつけても画面がエラーにならない(): void
+    {
+        // nickname[]=a のように、文字のはずの項目に配列を送る。
+        // 入力エラーで元の画面に戻ったとき、その画面が500エラーにならないこと。
+        $this->from('/register')
+            ->post('/register', $this->registration(['nickname' => ['a', 'b']]))
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors('nickname');
+        $this->get('/register')->assertOk();
+
+        $this->from('/login')
+            ->post('/login', ['nickname' => ['a', 'b'], 'password' => 'test-pass-123'])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('nickname');
+        $this->get('/login')->assertOk();
+
+        $this->assertSame(0, User::count());
+    }
+
     public function test_登録でroleを送ってもスタッフにはなれない(): void
     {
         $this->post('/register', $this->registration(['role' => 'staff']));

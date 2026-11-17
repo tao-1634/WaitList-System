@@ -27,13 +27,15 @@ class ScoreController extends Controller
 {
     public function index(Request $request): View
     {
-        // 入力エラーで戻ってきたときに、選んでいた人をそのまま表示する
+        // 入力エラーで戻ってきたときに、選んでいた人をそのまま表示する。
+        // 送られてきた値は数字とは限らない（player_id[]=1 のように配列を送りつけることもできる）。
+        // 配列のまま find() に渡すと「複数件の検索」になって画面が500エラーになるので、数字のときだけ使う。
         $selectedId = $request->old('player_id');
 
         return view('staff.scores.index', [
             'games' => DartsGame::cases(),
             'candidates' => $this->candidates(),
-            'selectedPlayer' => $selectedId ? $this->guests()->find($selectedId) : null,
+            'selectedPlayer' => is_numeric($selectedId) ? $this->guests()->find((int) $selectedId) : null,
             'scores' => DartScore::query()->with(['user:id,nickname', 'recorder:id,nickname'])->latest('id')->paginate(30),
         ]);
     }
