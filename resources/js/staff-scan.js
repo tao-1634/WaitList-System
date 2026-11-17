@@ -41,7 +41,7 @@ if (root) {
      * ポップアップを閉じたあと、同じQRを無視する時間（ミリ秒）。かざしたままのスマホを読み直さないため。
      * 照合できたあとは長めにする（読み直すと「呼び出し中ではありません」と出て、失敗したように見えるため）。
      */
-    const SAME_CODE_IGNORE = { entered: 30000, waiting: 30000, error: 8000 };
+    const SAME_CODE_IGNORE = { entered: 10000, waiting: 10000, error: 5000 };
 
     let busy = false;        // 照合の通信中は、次の読み取りを受け付けない
     let lastCode = null;     // 同じQRを連続で読んでしまうのを防ぐ
