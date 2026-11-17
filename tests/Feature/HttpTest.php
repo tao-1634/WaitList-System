@@ -206,6 +206,27 @@ class HttpTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('取り消しました');
     }
 
+    public function test_呼び出し中は取り消しボタンが出ず送信しても取り消せない(): void
+    {
+        $this->actingAs($user = User::factory()->create());
+        $service = app(ReservationService::class);
+        $service->create($user, GameType::Darts, 1);
+
+        // 順番待ちのあいだは、取り消しボタンが出る
+        $this->get('/dashboard')->assertOk()->assertSee('整理券を取り消す');
+
+        $service->callNext(GameType::Darts);
+
+        // 呼び出し中は、ボタンが出ない
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('お呼び出し中です')
+            ->assertDontSee('整理券を取り消す');
+
+        // 画面にボタンがなくても、通信を自分で作れば送れる。サーバー側でも断ること。
+        $this->post('/reservations/cancel')->assertSessionHasErrors('ticket');
+        $this->assertSame(ReservationStatus::Calling, $user->activeReservation()->first()->status);
+    }
+
     public function test_店舗スタッフの一連の操作(): void
     {
         $guest = User::factory()->create(['nickname' => 'じろう']);

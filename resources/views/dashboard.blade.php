@@ -42,6 +42,9 @@
                                 data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></p>
                             <p class="mt-1 text-sm font-bold text-amber-900">以内にお店までお越しください。</p>
                         </div>
+                        <p class="mt-3 text-xs text-slate-500">
+                            お呼び出し中は、整理券を取り消せません。{{ config('ticket.call_timeout_minutes') }}分以内に来店がない場合は、自動で取り消されます。
+                        </p>
                         @break
 
                     @case(ReservationStatus::Entering)
@@ -49,7 +52,8 @@
                         @break
                 @endswitch
 
-                @if ($reservation->status !== ReservationStatus::Entering)
+                {{-- 取り消せるのは、順番待ちのあいだだけ（サーバー側の ReservationService::cancel でも同じ判定をしている） --}}
+                @if ($reservation->status === ReservationStatus::Reserved)
                     <form method="POST" action="{{ route('reservations.cancel') }}" class="mt-4"
                         onsubmit="return confirm('整理券を取り消します。よろしいですか？');">
                         @csrf

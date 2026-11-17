@@ -250,6 +250,23 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(0, $this->service->waitingAhead($second));
     }
 
+    public function test_呼び出し中は取り消せない(): void
+    {
+        $reservation = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        try {
+            $this->service->cancel($reservation->user);
+            $this->fail('呼び出し中なのに取り消せてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('お呼び出し中は取り消せません', $e->getMessage());
+        }
+
+        // 状態は変わらず、そのまま入店できる
+        $this->assertSame(ReservationStatus::Calling, $reservation->fresh()->status);
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($reservation->user->qr_token)->status);
+    }
+
     public function test_入店後は取り消せない(): void
     {
         $reservation = $this->reserve();
