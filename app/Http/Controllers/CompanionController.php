@@ -81,7 +81,7 @@ class CompanionController extends Controller
             return redirect()->route('dashboard')->withErrors(['ticket' => $e->getMessage()]);
         }
 
-        return redirect()->route('dashboard')->with('status', "{$companion->nickname}様を、同行者から外しました。");
+        return redirect()->route('dashboard')->with('status', "{$companion->nickname}様を、同行者から外しました。同行者用QRコードは新しいものに変わりました。");
     }
 
     private function findByToken(string $token): ?Reservation

@@ -83,9 +83,9 @@
                         @forelse ($reservation->companions as $companion)
                             <li class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
                                 <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
-                                {{-- 知らない人が参加してしまったときなどに外せる --}}
+                                {{-- 知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる --}}
                                 <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
-                                    onsubmit="return confirm('{{ $companion->nickname }}様を、同行者から外します。よろしいですか？');">
+                                    onsubmit="return confirm('{{ $companion->nickname }}様を、同行者から外します。同行者用QRコードは新しいものに変わります。よろしいですか？');">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="text-sm font-bold text-rose-700 underline">外す</button>

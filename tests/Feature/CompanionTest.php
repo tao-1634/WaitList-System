@@ -230,8 +230,39 @@ class CompanionTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('しらないひと様')->assertSee('（1 / 2人）');
         $this->delete("/companions/{$companion->id}")
             ->assertRedirect(route('dashboard'))
-            ->assertSessionHas('status', 'しらないひと様を、同行者から外しました。');
+            ->assertSessionHas('status', 'しらないひと様を、同行者から外しました。同行者用QRコードは新しいものに変わりました。');
         $this->assertSame(0, $reservation->companions()->count());
+    }
+
+    public function test_外された人は古い同行者用_q_rで参加し直せない(): void
+    {
+        $reservation = $this->ticket(3);
+        $stranger = User::factory()->create(['nickname' => 'しらないひと']);
+        $friend = User::factory()->create(['nickname' => 'ともだち']);
+        $this->service->join($friend, $reservation);
+        $this->service->join($stranger, $reservation);
+        $oldUrl = $this->joinUrl($reservation);
+
+        $this->actingAs($reservation->user);
+        $this->delete("/companions/{$stranger->id}")->assertSessionHas('status');
+
+        // 同行者用QRコードの中身が作り直されている。マイページには新しいQRが出る
+        $reservation->refresh();
+        $this->assertNotSame($oldUrl, $this->joinUrl($reservation));
+        $this->assertSame(40, strlen($reservation->invite_token));
+        $this->get('/dashboard')->assertOk()->assertSee($this->joinUrl($reservation))->assertDontSee($oldUrl);
+
+        // 外された人が、古いURLで参加し直そうとしても無効
+        $this->actingAs($stranger);
+        $this->get($oldUrl)->assertOk()->assertSee('この同行者用QRコードは無効です。');
+        $this->post($oldUrl)->assertRedirect($oldUrl);
+        $this->assertFalse($reservation->companions()->whereKey($stranger->id)->exists());
+
+        // すでに参加している人は、そのまま
+        $this->assertTrue($reservation->companions()->whereKey($friend->id)->exists());
+
+        // 新しいURLなら、別の人が参加できる
+        $this->assertNull($this->service->joinBlockedReason(User::factory()->create(), $reservation));
     }
 
     // ---- ログインしていない人 ----

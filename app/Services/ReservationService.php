@@ -11,6 +11,7 @@ use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * 整理券のルールをまとめたクラス。
@@ -346,6 +347,7 @@ class ReservationService
 
     /**
      * 代表者が、同行者を組から外す（知らない人が参加してしまったときなど）。
+     * 外したら、同行者用QRコードは作り直す（古いQRコードは使えなくなる）。
      */
     public function removeCompanion(User $representative, User $companion): Reservation
     {
@@ -362,6 +364,12 @@ class ReservationService
             }
 
             $reservation->companions()->detach($companion);
+
+            // 同行者用QRコードの中身を作り直す。
+            // 外された人が古いQRコード（URL）を持っていても、もう参加し直せないようにするため。
+            // すでに参加している同行者は、そのまま残る。代表者のマイページには、新しいQRコードが出る。
+            $reservation->invite_token = Str::random(40);
+            $reservation->save();
 
             return $reservation;
         });
