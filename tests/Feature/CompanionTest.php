@@ -57,10 +57,11 @@ class CompanionTest extends TestCase
         $reservation = $this->ticket(3);
         $this->actingAs($reservation->user);
 
+        // 同行者用QRコードは、ボタン（<details> の <summary>）を押したときに開く中にある。会員証QRより下
         $this->get('/dashboard')->assertOk()
             ->assertSee('同行者の登録')
-            ->assertSee($this->joinUrl($reservation))
-            ->assertSee('（0 / 2人）');
+            ->assertSee('（0 / 2人）')
+            ->assertSeeInOrder(['会員証QRコード', '<details', '同行者用QRコードを表示する', $this->joinUrl($reservation), '</details>'], false);
 
         $solo = $this->ticket(1, nickname: 'ひとり');
         $this->actingAs($solo->user);

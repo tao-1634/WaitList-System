@@ -61,17 +61,36 @@
                 <section class="card">
                     <h2 class="text-xl font-bold">同行者の登録</h2>
                     <p class="mt-1 text-sm text-slate-600">
-                        同じ組の方に、下のQRコードをスマホのカメラで読み取ってもらってください。
-                        登録した方のスマホにも、呼び出しが表示されます。ダーツのスコアも記録しやすくなります。
+                        同じ組の方も登録すると、呼び出しが同行者の方のスマホにも表示されます。ダーツのスコアも記録しやすくなります。
                     </p>
 
                     @if ($inviteQrSvg)
-                        <div class="mx-auto mt-4 w-48 max-w-full [&>svg]:h-auto [&>svg]:w-full">
-                            {{-- ライブラリが作ったSVG。中身はこのサイトのURL（ランダムな文字列入り）だけなので、そのまま出力してよい。 --}}
-                            {!! $inviteQrSvg !!}
-                        </div>
-                        <p class="mt-2 text-center text-xs text-slate-500">読み取れないときは、このURLを送ってください</p>
-                        <p class="mt-1 break-all text-center text-xs text-slate-700">{{ $inviteUrl }}</p>
+                        {{--
+                            同行者用QRコードは、ボタンを押したときだけ出す。
+                            いつも出しておくと、すぐ上の会員証QRとまちがえやすいため。
+                            <details> は、HTMLに標準で用意されている「開く・閉じる」の部品（JavaScriptは使わない）。
+                        --}}
+                        <details class="group mt-4">
+                            <summary class="btn btn-primary w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                                <span class="group-open:hidden">同行者用QRコードを表示する</span>
+                                <span class="hidden group-open:inline">同行者用QRコードを閉じる</span>
+                            </summary>
+
+                            {{-- 会員証QRと見分けられるように、点線の枠と色を変える --}}
+                            <div class="mt-4 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50 p-4 text-center">
+                                <p class="font-bold text-indigo-900">同行者用QRコード</p>
+                                <p class="mt-1 text-xs text-indigo-900">
+                                    同じ組の方に、スマホのカメラで読み取ってもらってください。<br>
+                                    お店のスタッフに見せるQRコードではありません。
+                                </p>
+                                <div class="mx-auto mt-3 w-48 max-w-full rounded-lg bg-white p-2 [&>svg]:h-auto [&>svg]:w-full">
+                                    {{-- ライブラリが作ったSVG。中身はこのサイトのURL（ランダムな文字列入り）だけなので、そのまま出力してよい。 --}}
+                                    {!! $inviteQrSvg !!}
+                                </div>
+                                <p class="mt-2 text-xs text-slate-500">読み取れないときは、このURLを送ってください</p>
+                                <p class="mt-1 break-all text-xs text-slate-700">{{ $inviteUrl }}</p>
+                            </div>
+                        </details>
                     @else
                         <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
                     @endif
