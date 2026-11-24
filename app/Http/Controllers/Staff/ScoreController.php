@@ -169,25 +169,29 @@ class ScoreController extends Controller
     }
 
     /**
-     * 選びやすいように、「いまダーツをプレイ中」「さっき退店した」人をボタンで出す。
-     * プレイ中の人を先に並べる。
+     * 選びやすいように、「いまダーツをプレイ中」「さっき退店した」組の人をボタンで出す。
+     * 代表者のあとに、その組の同行者（同行者用QRコードで参加した人）も並べる。プレイ中の組を先に並べる。
      *
      * @return Collection<int, array{id: int, nickname: string, playing: bool}>
      */
     private function candidates(): Collection
     {
         return Reservation::query()
-            ->with('user:id,nickname')
+            ->with(['user:id,nickname', 'companions:id,nickname'])
             ->where('game_type', GameType::Darts)
             ->whereIn('status', [ReservationStatus::Entering, ReservationStatus::Leaving])
             ->latest('checked_in_at')
             ->limit(12)
             ->get()
-            ->map(fn (Reservation $r) => [
-                'id' => $r->user->id,
-                'nickname' => $r->user->nickname,
-                'playing' => $r->status === ReservationStatus::Entering,
-            ])
+            ->flatMap(function (Reservation $r) {
+                $playing = $r->status === ReservationStatus::Entering;
+
+                return collect([$r->user])->concat($r->companions)->map(fn (User $u) => [
+                    'id' => $u->id,
+                    'nickname' => $u->nickname,
+                    'playing' => $playing,
+                ]);
+            })
             ->sortByDesc('playing')
             ->unique('id')
             ->values();

@@ -9,6 +9,13 @@
             整理券の受け取りと、ダーツのランキングへの参加に使います。同じ組の方も、ランキングに載るには1人ずつ作成してください。
         </p>
 
+        @if (str_contains((string) session('url.intended'), '/join/'))
+            {{-- 同行者用QRコードを読んで来た人への案内 --}}
+            <p class="mb-4 rounded-xl bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-900 ring-1 ring-indigo-200">
+                アカウントを作成すると、同行者として参加する画面に戻ります。
+            </p>
+        @endif
+
         <form method="POST" action="{{ route('register') }}" class="card space-y-5">
             @csrf
 

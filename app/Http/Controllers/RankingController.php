@@ -27,7 +27,8 @@ class RankingController extends Controller
             // 自分の順位と自己ベスト（まだ記録がなければ null）
             'myEntry' => $ranking->entryOf($user),
             // ランキングを見ているあいだに呼ばれても気づけるように、整理券の状態も渡す
-            'reservation' => $user->activeReservation()->first(),
+            // （同行者は、組の整理券）
+            'reservation' => $user->currentTicket(),
         ]);
     }
 }

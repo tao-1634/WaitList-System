@@ -25,6 +25,9 @@ class ReservationService
     /** 行ロックどうしがぶつかった（デッドロック）ときに、やり直す回数 */
     private const ATTEMPTS = 3;
 
+    /** 同行者が整理券を受け取ろうとしたときのメッセージ */
+    public const COMPANION_CANNOT_TAKE = '同じ組の代表の方が整理券をお持ちのため、整理券を受け取れません。';
+
     public function __construct(private readonly ReceptionHours $reception) {}
 
     /**
@@ -81,6 +84,10 @@ class ReservationService
 
             if (Reservation::query()->where('active_user_id', $user->getKey())->exists()) {
                 throw new TicketException($alreadyHas);
+            }
+
+            if ($user->activeGroup()->exists()) {
+                throw new TicketException(self::COMPANION_CANNOT_TAKE);
             }
 
             $reservation = new Reservation(['game_type' => $game, 'party_size' => $partySize]);
@@ -252,6 +259,112 @@ class ReservationService
             timestamp: 'cancelled_at',
             error: '呼び出し中のお客様ではありません。',
         );
+    }
+
+    // ---- 同行者 ----
+
+    /**
+     * 同行者として参加できない理由。参加できるときは null。
+     * 参加の確認画面（理由を見せる）と、実際の参加（join）の両方が、同じ判定を使う。
+     */
+    public function joinBlockedReason(User $user, Reservation $reservation): ?string
+    {
+        if (! $reservation->status->isActive()) {
+            return 'この整理券は、すでに終了しています。';
+        }
+
+        if ($reservation->user_id === $user->getKey()) {
+            return 'ご自身が受け取った整理券です。同じ組の方に、このQRコードを読み取ってもらってください。';
+        }
+
+        if ($reservation->companions()->whereKey($user->getKey())->exists()) {
+            return 'すでにこの組の同行者として参加しています。';
+        }
+
+        if ($user->activeReservation()->exists()) {
+            return 'ご自身の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。';
+        }
+
+        if ($user->activeGroup()->exists()) {
+            return 'ほかの組に、同行者として参加しています。';
+        }
+
+        if ($reservation->companions()->count() >= $reservation->companionLimit()) {
+            return "この組の人数（{$reservation->party_size}名）分の同行者が、すでに登録されています。";
+        }
+
+        return null;
+    }
+
+    /**
+     * 同行者として参加する（同行者用QRコードを読んだ人が、確認画面で「参加する」を押したとき）。
+     */
+    public function join(User $user, Reservation $reservation): Reservation
+    {
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($user, $reservation) {
+            // 同じ人が「整理券を受け取る」と「参加する」を同時に押しても、1つずつ順番に処理させる（create と同じロック）
+            User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+            // 同じ整理券に、何人も同時に参加しようとしても、人数の上限を超えないようにする
+            $fresh = Reservation::query()->lockForUpdate()->findOrFail($reservation->getKey());
+
+            if ($reason = $this->joinBlockedReason($user, $fresh)) {
+                throw new TicketException($reason);
+            }
+
+            $fresh->companions()->attach($user);
+
+            return $fresh;
+        });
+    }
+
+    /**
+     * 同行者が、自分で組から抜ける（まちがえて参加したとき）。
+     * プレイ中は抜けられない（もう入店しているため）。
+     */
+    public function leave(User $user): Reservation
+    {
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($user) {
+            $group = $user->activeGroup()->lockForUpdate()->first();
+
+            if ($group === null) {
+                throw new TicketException('同行者として参加している組はありません。');
+            }
+
+            if ($group->status === ReservationStatus::Entering) {
+                throw new TicketException('プレイ中は、組から抜けられません。');
+            }
+
+            $group->companions()->detach($user);
+
+            return $group;
+        });
+    }
+
+    /**
+     * 代表者が、同行者を組から外す（知らない人が参加してしまったときなど）。
+     */
+    public function removeCompanion(User $representative, User $companion): Reservation
+    {
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($representative, $companion) {
+            $reservation = Reservation::query()
+                ->where('active_user_id', $representative->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($reservation === null || ! $reservation->companions()->whereKey($companion->getKey())->exists()) {
+                throw new TicketException('この組の同行者ではありません。');
+            }
+
+            $reservation->companions()->detach($companion);
+
+            return $reservation;
+        });
     }
 
     /**

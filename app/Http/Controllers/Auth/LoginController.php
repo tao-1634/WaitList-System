@@ -68,7 +68,9 @@ class LoginController extends Controller
         // 参加者は、ログアウトするまでログイン状態を保つ（RegisterController と同じ理由）
         Auth::login($user, remember: true);
 
-        return redirect()->route('dashboard');
+        // ログインする前に開こうとしていたページ（同行者用QRコードのページなど）があれば、そこへ戻す。
+        // 戻り先は、ログインが必要なページを開いたときにLaravelが覚えたもの（このサイトの中のURLだけ）。
+        return redirect()->intended(route('dashboard'));
     }
 
     /**

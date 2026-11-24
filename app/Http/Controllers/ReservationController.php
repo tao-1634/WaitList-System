@@ -29,6 +29,11 @@ class ReservationController extends Controller
             return redirect()->route('dashboard')->withErrors(['ticket' => 'すでに整理券をお持ちです。']);
         }
 
+        // 同行者として組に参加している人は、代表者の整理券で入店する
+        if ($request->user()->activeGroup()->exists()) {
+            return redirect()->route('dashboard')->withErrors(['ticket' => ReservationService::COMPANION_CANNOT_TAKE]);
+        }
+
         return view('reservations.create', [
             'games' => GameType::cases(),
             'maxPartySize' => (int) config('ticket.max_party_size'),

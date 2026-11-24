@@ -7,6 +7,8 @@ use App\Enums\ReservationStatus;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Str;
 
 class Reservation extends Model
 {
@@ -30,9 +32,33 @@ class Reservation extends Model
         ];
     }
 
+    /** 同行者用QRコードに入れる文字列は、表示するとき以外に使わないので、配列やJSONにしたときは隠す */
+    protected $hidden = ['invite_token'];
+
+    protected static function booted(): void
+    {
+        // 整理券を発行するときに、同行者用QRコードの中身（推測できないランダムな文字列）を作る
+        static::creating(function (Reservation $reservation) {
+            $reservation->invite_token ??= Str::random(40);
+        });
+    }
+
+    /** 代表者（整理券を受け取った人） */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** 同行者（同行者用QRコードを読んで、この整理券に参加した人） */
+    public function companions(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'reservation_companions')->withTimestamps()->orderByPivot('id');
+    }
+
+    /** 同行者として参加できる人数の上限（代表者を除いた人数） */
+    public function companionLimit(): int
+    {
+        return max(0, $this->party_size - 1);
     }
 
     /**

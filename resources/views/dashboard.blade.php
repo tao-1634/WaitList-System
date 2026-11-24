@@ -13,72 +13,92 @@
 
     <div id="dashboard" class="mx-auto max-w-md space-y-5"
         data-status-url="{{ route('dashboard.status') }}"
-        data-status="{{ $reservation?->status->value }}"
+        data-status="{{ $ticket?->status->value }}"
         data-interval="{{ config('ticket.poll_interval_seconds') }}">
 
-        {{-- ---- 整理券を持っているとき（いちばん大事なので、いちばん上に出す） ---- --}}
-        @if ($reservation)
+        @if ($ticket)
+            {{-- ---- 整理券（いちばん大事なので、いちばん上に出す）。同行者には、組の整理券を出す ---- --}}
             <section class="card text-center">
+                @if ($group)
+                    <p class="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800">同行者として参加中</p>
+                    <p class="mt-2 text-sm font-bold text-slate-700">{{ $group->user->nickname }}様の組</p>
+                @endif
                 <p class="text-sm font-bold text-slate-500">
-                    {{ $reservation->game_type->label() }}・{{ $reservation->party_size }}名
+                    {{ $ticket->game_type->label() }}・{{ $ticket->party_size }}名
                 </p>
                 <p class="mt-1 text-sm text-slate-500">整理番号</p>
-                <p class="text-7xl font-black tabular-nums tracking-tight">{{ $reservation->id }}</p>
+                <p class="text-7xl font-black tabular-nums tracking-tight">{{ $ticket->id }}</p>
 
-                @switch($reservation->status)
-                    @case(ReservationStatus::Reserved)
-                        <p class="mt-4 text-lg font-bold">
-                            待ち組数
-                            <span id="waiting-ahead" class="mx-1 text-4xl font-black tabular-nums text-indigo-700">{{ $waitingAhead }}</span>
-                            組
-                        </p>
-                        <p class="mt-1 text-sm text-slate-500">順番が来たら、この画面でお知らせします。</p>
-                        @break
+                @include('partials.ticket-status', ['isCompanion' => (bool) $group])
 
-                    @case(ReservationStatus::Calling)
-                        {{-- 呼び出されたことに気づいてもらえるように、赤で強く出す --}}
-                        <div class="mt-4 rounded-xl bg-rose-600 px-4 py-4 text-white ring-2 ring-rose-700">
-                            <p class="text-2xl font-black">お呼び出し済みです</p>
-                            <p class="mt-1 text-3xl font-black tabular-nums"
-                                data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></p>
-                            <p class="mt-1 text-sm font-bold">以内にお店までお越しください。</p>
-                        </div>
-                        @break
-
-                    @case(ReservationStatus::Arrived)
-                        {{-- 来店したが満台だったとき。30分の期限は止まっている。 --}}
-                        <div class="mt-4 rounded-xl bg-sky-100 px-4 py-4 ring-2 ring-sky-400">
-                            <p class="text-xl font-black text-sky-900">到着を確認しました</p>
-                            <p class="mt-1 text-sm font-bold text-sky-900">
-                                ただいま満台です。台が空きしだい、スタッフが優先してご案内します。お店の近くでお待ちください。
-                            </p>
-                        </div>
-                        <p class="mt-3 text-xs text-slate-500">到着の確認後は、整理券を取り消せません。お帰りの際は、スタッフにお声がけください。</p>
-                        @break
-
-                    @case(ReservationStatus::Entering)
-                        <p class="mt-4 rounded-xl bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
-                        @break
-                @endswitch
-
-                {{-- 取り消せるのは、店に到着する前（順番待ち・呼び出し中）だけ。サーバー側の ReservationService::cancel でも同じ判定をしている --}}
-                @if (in_array($reservation->status, [ReservationStatus::Reserved, ReservationStatus::Calling], true))
-                    <form method="POST" action="{{ route('reservations.cancel') }}" class="mt-4"
-                        onsubmit="return confirm('整理券を取り消します。よろしいですか？');">
-                        @csrf
-                        <button type="submit" class="btn btn-danger w-full">整理券を取り消す</button>
-                    </form>
+                @if ($reservation)
+                    {{-- 取り消せるのは、店に到着する前（順番待ち・呼び出し中）だけ。サーバー側の ReservationService::cancel でも同じ判定をしている --}}
+                    @if (in_array($reservation->status, [ReservationStatus::Reserved, ReservationStatus::Calling], true))
+                        <form method="POST" action="{{ route('reservations.cancel') }}" class="mt-4"
+                            onsubmit="return confirm('整理券を取り消します。よろしいですか？');">
+                            @csrf
+                            <button type="submit" class="btn btn-danger w-full">整理券を取り消す</button>
+                        </form>
+                    @endif
+                @else
+                    <p class="mt-4 text-xs text-slate-500">入店のときは、代表の{{ $group->user->nickname }}様の会員証QRで照合します。</p>
+                    {{-- まちがえて参加したときに抜けられる。プレイ中は抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
+                    @if ($group->status !== ReservationStatus::Entering)
+                        <form method="POST" action="{{ route('companions.leave') }}" class="mt-4"
+                            onsubmit="return confirm('この組から抜けます。よろしいですか？');">
+                            @csrf
+                            <button type="submit" class="btn btn-quiet w-full">この組から抜ける</button>
+                        </form>
+                    @endif
                 @endif
             </section>
-        @endif
 
-        {{-- 会員証QR。整理券を持っているあいだは、呼ばれたらすぐ見せられるように上に出す。 --}}
-        @if ($reservation)
+            {{-- 会員証QR。呼ばれたらすぐ見せられるように、整理券のすぐ下に出す --}}
             @include('partials.member-qr')
-        @endif
 
-        {{-- ---- 整理券を持っていないとき ---- --}}
-        @unless ($reservation)
+            {{-- ---- 同行者の登録（代表者で、2名以上の組のときだけ） ---- --}}
+            @if ($reservation && $reservation->companionLimit() > 0)
+                <section class="card">
+                    <h2 class="text-xl font-bold">同行者の登録</h2>
+                    <p class="mt-1 text-sm text-slate-600">
+                        同じ組の方に、下のQRコードをスマホのカメラで読み取ってもらってください。
+                        登録した方のスマホにも、呼び出しが表示されます。ダーツのスコアも記録しやすくなります。
+                    </p>
+
+                    @if ($inviteQrSvg)
+                        <div class="mx-auto mt-4 w-48 max-w-full [&>svg]:h-auto [&>svg]:w-full">
+                            {{-- ライブラリが作ったSVG。中身はこのサイトのURL（ランダムな文字列入り）だけなので、そのまま出力してよい。 --}}
+                            {!! $inviteQrSvg !!}
+                        </div>
+                        <p class="mt-2 text-center text-xs text-slate-500">読み取れないときは、このURLを送ってください</p>
+                        <p class="mt-1 break-all text-center text-xs text-slate-700">{{ $inviteUrl }}</p>
+                    @else
+                        <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
+                    @endif
+
+                    <h3 class="mt-5 text-sm font-bold text-slate-700">
+                        登録済みの同行者（{{ $reservation->companions->count() }} / {{ $reservation->companionLimit() }}人）
+                    </h3>
+                    <ul class="mt-2 space-y-2">
+                        @forelse ($reservation->companions as $companion)
+                            <li class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                                <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
+                                {{-- 知らない人が参加してしまったときなどに外せる --}}
+                                <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
+                                    onsubmit="return confirm('{{ $companion->nickname }}様を、同行者から外します。よろしいですか？');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-sm font-bold text-rose-700 underline">外す</button>
+                                </form>
+                            </li>
+                        @empty
+                            <li class="text-sm text-slate-500">まだいません。</li>
+                        @endforelse
+                    </ul>
+                </section>
+            @endif
+        @else
+            {{-- ---- 整理券を持っていないとき（代表者でも同行者でもない） ---- --}}
             {{-- 前回の整理券の結果（不在で取り消された、など）。気づいてもらえるように、いちばん上に出す --}}
             @if ($last)
                 <section class="card">
@@ -118,6 +138,6 @@
                     @endif
                 @endif
             </section>
-        @endunless
+        @endif
     </div>
 @endsection

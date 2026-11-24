@@ -49,6 +49,7 @@ class RegisterController extends Controller
         // ログイン前後でセッションIDを変える（セッション固定攻撃の対策）
         $request->session()->regenerate();
 
-        return redirect()->route('dashboard')->with('status', 'アカウントを作成しました。');
+        // アカウントを作る前に開こうとしていたページ（同行者用QRコードのページなど）があれば、そこへ戻す
+        return redirect()->intended(route('dashboard'))->with('status', 'アカウントを作成しました。');
     }
 }

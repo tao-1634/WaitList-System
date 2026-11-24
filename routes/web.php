@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CompanionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RankingController;
 use App\Http\Controllers\ReservationController;
@@ -43,6 +44,12 @@ Route::middleware(['auth', 'guest.role'])->group(function () {
     Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
     Route::post('/reservations', [ReservationController::class, 'store'])->name('reservations.store');
     Route::post('/reservations/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
+
+    // 同行者。/join/{token} は、代表者のマイページに出る「同行者用QRコード」の中身
+    Route::get('/join/{token}', [CompanionController::class, 'show'])->name('companions.show');
+    Route::post('/join/{token}', [CompanionController::class, 'store'])->name('companions.store');
+    Route::post('/companions/leave', [CompanionController::class, 'leave'])->name('companions.leave');
+    Route::delete('/companions/{companion}', [CompanionController::class, 'remove'])->name('companions.remove');
 });
 
 // ---- 店舗スタッフ ----

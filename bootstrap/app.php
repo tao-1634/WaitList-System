@@ -24,6 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'guest.role' => EnsureGuestRole::class,
         ]);
 
+        // ログインしていない人が、ログインが必要なページを開いたときの移動先。
+        // 同行者用QRコードを読んだ人は、まだアカウントがないことが多いので、アカウント作成へ。
+        // （どちらの画面からでも、作成・ログインのあとで元のページに戻る）
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => $request->routeIs('companions.show') ? route('register') : route('login')
+        );
+
         // ログイン済みの人がログイン画面などを開いたときの移動先
         $middleware->redirectUsersTo(
             fn (Request $request) => $request->user()?->isStaff() ? route('staff.index') : route('dashboard')

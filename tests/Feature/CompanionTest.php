@@ -1,0 +1,318 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DartsGame;
+use App\Enums\GameType;
+use App\Enums\ReservationStatus;
+use App\Exceptions\TicketException;
+use App\Models\DartScore;
+use App\Models\Reservation;
+use App\Models\User;
+use App\Services\ReservationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 同行者（代表者の整理券に参加した人）のテスト。
+ */
+class CompanionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private ReservationService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = app(ReservationService::class);
+    }
+
+    /** 代表者が整理券を受け取る */
+    private function ticket(int $partySize = 3, GameType $game = GameType::Darts, string $nickname = 'だいひょう'): Reservation
+    {
+        return $this->service->create(User::factory()->create(['nickname' => $nickname]), $game, $partySize);
+    }
+
+    private function joinUrl(Reservation $reservation): string
+    {
+        return route('companions.show', $reservation->invite_token);
+    }
+
+    // ---- 同行者用QRコード ----
+
+    public function test_整理券には推測できない同行者用の文字列が付く(): void
+    {
+        $a = $this->ticket();
+        $b = $this->ticket(nickname: 'べつのひと');
+
+        $this->assertSame(40, strlen($a->invite_token));
+        $this->assertNotSame($a->invite_token, $b->invite_token);
+        // JSONなどにしたときは、出さない
+        $this->assertArrayNotHasKey('invite_token', $a->toArray());
+    }
+
+    public function test_代表者のマイページに同行者用_q_rが出て1人のときは出ない(): void
+    {
+        $reservation = $this->ticket(3);
+        $this->actingAs($reservation->user);
+
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('同行者の登録')
+            ->assertSee($this->joinUrl($reservation))
+            ->assertSee('（0 / 2人）');
+
+        $solo = $this->ticket(1, nickname: 'ひとり');
+        $this->actingAs($solo->user);
+        $this->get('/dashboard')->assertOk()->assertDontSee('同行者の登録');
+    }
+
+    // ---- 参加 ----
+
+    public function test_同行者用_q_rを読んで参加すると整理券を受け取れなくなる(): void
+    {
+        $reservation = $this->ticket(3);
+        $this->actingAs($companion = User::factory()->create(['nickname' => 'どうこう']));
+
+        // 確認画面を開いただけでは、参加にならない
+        $this->get($this->joinUrl($reservation))->assertOk()
+            ->assertSee('だいひょう様')
+            ->assertSee('同行者として参加する');
+        $this->assertSame(0, $reservation->companions()->count());
+
+        $this->post($this->joinUrl($reservation))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'だいひょう様の組に、同行者として参加しました。');
+        $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
+
+        // 同行者のマイページには、組の整理券が出る。「整理券を受け取る」は出ない
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('同行者として参加中')
+            ->assertSee('だいひょう様の組')
+            ->assertSee('待ち組数')
+            ->assertDontSee(route('reservations.create'))
+            ->assertDontSee('整理券を取り消す');
+
+        // 整理券を受け取る画面も開けないし、送っても断られる
+        $this->get('/reservations/create')->assertRedirect(route('dashboard'))->assertSessionHasErrors('ticket');
+        $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        $this->assertSame(1, Reservation::count());
+    }
+
+    public function test_同行者のスマホにも呼び出しが出る(): void
+    {
+        $reservation = $this->ticket(2);
+        $companion = User::factory()->create();
+        $this->service->join($companion, $reservation);
+        $this->actingAs($companion);
+
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+
+        $this->service->callNext(GameType::Darts);
+
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'calling', 'waiting_ahead' => null]);
+        $this->get('/dashboard')->assertOk()->assertSee('お呼び出し済みです')->assertSee('data-deadline', false);
+        $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
+    }
+
+    public function test_参加できないときは理由が出て参加にならない(): void
+    {
+        $reservation = $this->ticket(2);
+        $url = $this->joinUrl($reservation);
+
+        // 代表者本人
+        $this->actingAs($reservation->user);
+        $this->get($url)->assertOk()->assertSee('ご自身が受け取った整理券です')->assertDontSee('同行者として参加する');
+        $this->post($url)->assertRedirect($url)->assertSessionHasErrors('ticket');
+
+        // 自分の整理券を持っている人
+        $other = $this->ticket(1, nickname: 'べつ');
+        $this->actingAs($other->user);
+        $this->get($url)->assertOk()->assertSee('ご自身の整理券をお持ちのため');
+
+        // 人数分（2名の組なら1人）がすでに参加している
+        $this->service->join(User::factory()->create(), $reservation);
+        $this->actingAs(User::factory()->create());
+        $this->get($url)->assertOk()->assertSee('この組の人数（2名）分の同行者が、すでに登録されています。');
+        $this->post($url)->assertSessionHasErrors('ticket');
+
+        // 無効なQR（でたらめな文字列・形がちがう文字列）
+        $this->get(route('companions.show', str_repeat('a', 40)))->assertOk()->assertSee('この同行者用QRコードは無効です。');
+        $this->get(route('companions.show', 'short'))->assertOk()->assertSee('この同行者用QRコードは無効です。');
+        $this->post(route('companions.show', 'short'))->assertRedirect(route('companions.show', 'short'));
+
+        $this->assertSame(1, $reservation->companions()->count());
+    }
+
+    public function test_ほかの組や終わった整理券には参加できない(): void
+    {
+        $first = $this->ticket(3);
+        $second = $this->ticket(3, nickname: 'ほかのくみ');
+        $companion = User::factory()->create();
+        $this->service->join($companion, $first);
+
+        $this->assertSame('すでにこの組の同行者として参加しています。', $this->service->joinBlockedReason($companion, $first));
+        $this->assertSame('ほかの組に、同行者として参加しています。', $this->service->joinBlockedReason($companion, $second));
+
+        // 終わった整理券
+        $this->service->cancel($second->user);
+        $this->assertSame('この整理券は、すでに終了しています。', $this->service->joinBlockedReason(User::factory()->create(), $second->fresh()));
+    }
+
+    public function test_組の整理券が終わったら自分で整理券を受け取れる(): void
+    {
+        $reservation = $this->ticket(2);
+        $companion = User::factory()->create();
+        $this->service->join($companion, $reservation);
+
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+        $this->service->checkOut($reservation);
+
+        // 組は退店した → 制限はなくなる。参加の記録は残る
+        $this->assertNull($companion->currentTicket());
+        $this->assertTrue($companion->companionOf()->whereKey($reservation->id)->exists());
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Billiards, 1)->status);
+    }
+
+    public function test_代表者が取り消したら同行者の制限もなくなる(): void
+    {
+        $reservation = $this->ticket(2);
+        $companion = User::factory()->create();
+        $this->service->join($companion, $reservation);
+
+        $this->service->cancel($reservation->user);
+
+        $this->assertNull($companion->currentTicket());
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Darts, 1)->status);
+    }
+
+    // ---- 抜ける・外す ----
+
+    public function test_同行者は自分で抜けられるがプレイ中は抜けられない(): void
+    {
+        $reservation = $this->ticket(3);
+        $companion = User::factory()->create();
+        $this->service->join($companion, $reservation);
+        $this->actingAs($companion);
+
+        $this->post('/companions/leave')->assertRedirect(route('dashboard'))->assertSessionHas('status', '組から抜けました。');
+        $this->assertNull($companion->currentTicket());
+        $this->post('/companions/leave')->assertSessionHasErrors('ticket');
+
+        // プレイ中
+        $this->service->join($companion, $reservation);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+        $this->get('/dashboard')->assertOk()->assertSee('プレイ中です')->assertDontSee('この組から抜ける');
+        $this->post('/companions/leave')->assertSessionHasErrors('ticket');
+        $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
+    }
+
+    public function test_代表者は自分の組の同行者だけを外せる(): void
+    {
+        $reservation = $this->ticket(3);
+        $companion = User::factory()->create(['nickname' => 'しらないひと']);
+        $this->service->join($companion, $reservation);
+
+        // ほかの人（別の組の代表者）は外せない
+        $other = $this->ticket(2, nickname: 'ほかのだいひょう');
+        $this->actingAs($other->user);
+        $this->delete("/companions/{$companion->id}")->assertSessionHasErrors('ticket');
+        $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
+
+        // 同行者本人も、この操作では外せない（自分で抜けるときは「この組から抜ける」）
+        $this->actingAs($companion);
+        $this->delete("/companions/{$companion->id}")->assertSessionHasErrors('ticket');
+
+        // 代表者
+        $this->actingAs($reservation->user);
+        $this->get('/dashboard')->assertOk()->assertSee('しらないひと様')->assertSee('（1 / 2人）');
+        $this->delete("/companions/{$companion->id}")
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'しらないひと様を、同行者から外しました。');
+        $this->assertSame(0, $reservation->companions()->count());
+    }
+
+    // ---- ログインしていない人 ----
+
+    public function test_ログインしていない人はアカウント作成のあとで参加画面に戻る(): void
+    {
+        $reservation = $this->ticket(2);
+        $url = $this->joinUrl($reservation);
+
+        $this->get($url)->assertRedirect(route('register'));
+        $this->get('/register')->assertOk()->assertSee('同行者として参加する画面に戻ります');
+
+        $this->post('/register', ['nickname' => 'あたらしい', 'password' => 'test-pass-123', 'password_confirmation' => 'test-pass-123'])
+            ->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('同行者として参加する');
+    }
+
+    public function test_ログインしていない人はログインのあとでも参加画面に戻る(): void
+    {
+        $reservation = $this->ticket(2);
+        $url = $this->joinUrl($reservation);
+        User::factory()->create(['nickname' => 'もってるひと', 'password' => 'test-pass-123']);
+
+        $this->get($url)->assertRedirect(route('register'));
+        $this->get('/login')->assertOk()->assertSee('同行者として参加する画面に戻ります');
+        $this->post('/login', ['nickname' => 'もってるひと', 'password' => 'test-pass-123'])->assertRedirect($url);
+    }
+
+    public function test_スタッフは参加画面を開けない(): void
+    {
+        $reservation = $this->ticket(2);
+        $this->actingAs(User::factory()->staff()->create());
+
+        $this->get($this->joinUrl($reservation))->assertRedirect(route('staff.index'));
+        $this->post($this->joinUrl($reservation))->assertRedirect(route('staff.index'));
+        $this->assertSame(0, $reservation->companions()->count());
+    }
+
+    // ---- スコア入力 ----
+
+    public function test_スコア入力ではプレイ中の組の同行者もボタンで選べる(): void
+    {
+        $reservation = $this->ticket(3);
+        $companion = User::factory()->create(['nickname' => 'どうこう']);
+        $notJoined = User::factory()->create(['nickname' => 'さんかしてない']);
+        $this->service->join($companion, $reservation);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('data-player-id="'.$reservation->user_id.'"', false)
+            ->assertSee('data-player-id="'.$companion->id.'"', false)
+            ->assertDontSee('data-player-id="'.$notJoined->id.'"', false)
+            ->assertSeeInOrder(['だいひょう', 'どうこう']);
+
+        $this->post('/staff/scores', ['player_id' => $companion->id, 'game' => DartsGame::Game301->value, 'darts_thrown' => 21, 'remaining_points' => 0])
+            ->assertSessionHas('status');
+        $this->assertTrue(DartScore::firstOrFail()->user->is($companion));
+    }
+
+    // ---- 同時に操作したとき ----
+
+    public function test_参加と整理券の受け取りは両立しない(): void
+    {
+        $reservation = $this->ticket(2);
+        $user = User::factory()->create();
+
+        // 先に自分の整理券を取ると、参加できない
+        $this->service->create($user, GameType::Billiards, 1);
+        try {
+            $this->service->join($user, $reservation);
+            $this->fail('自分の整理券を持っているのに参加できてしまった');
+        } catch (TicketException $e) {
+            $this->assertStringContainsString('ご自身の整理券をお持ち', $e->getMessage());
+        }
+
+        // 先に参加すると、整理券を取れない
+        $other = User::factory()->create();
+        $this->service->join($other, $reservation);
+        $this->expectExceptionObject(new TicketException(ReservationService::COMPANION_CANNOT_TAKE));
+        $this->service->create($other, GameType::Billiards, 1);
+    }
+}

@@ -12,7 +12,8 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * 参加者のマイページ（自分の整理券・待ち組数・会員証QR）。
+ * 参加者のマイページ（整理券・待ち組数・会員証QR・同行者用QR）。
+ * 同行者として組に参加している人には、組の整理券（代表者の整理券）を出す。
  */
 class DashboardController extends Controller
 {
@@ -25,14 +26,25 @@ class DashboardController extends Controller
         $reservations->expireOverdueCalls();
 
         $user = $request->user();
-        $active = $user->activeReservation()->first();
+        // 自分が代表者として持っている整理券
+        $own = $user->activeReservation()->with('companions:id,nickname')->first();
+        // 同行者として参加している組の整理券（自分の整理券がないときだけ）
+        $group = $own ? null : $user->activeGroup()->with('user:id,nickname')->first();
+        $ticket = $own ?? $group;
+
+        // 同行者用QRコード。代表者で、まだ同行者の枠が残っているときだけ出す
+        $canInvite = $own && $own->companions->count() < $own->companionLimit();
 
         return view('dashboard', [
             'user' => $user,
-            'reservation' => $active,
-            'waitingAhead' => $this->waitingAhead($active, $reservations),
-            // 整理券を持っていないときに、直前の結果（退店・キャンセル・不在）を見せる
-            'last' => $active ? null : $user->reservations()->latest('id')->first(),
+            'reservation' => $own,
+            'group' => $group,
+            'ticket' => $ticket,
+            'waitingAhead' => $this->waitingAhead($ticket, $reservations),
+            'inviteUrl' => $canInvite ? route('companions.show', $own->invite_token) : null,
+            'inviteQrSvg' => $canInvite ? $qr->forText(route('companions.show', $own->invite_token)) : null,
+            // 整理券に関わっていないときに、直前の結果（退店・キャンセル・不在）を見せる
+            'last' => $ticket ? null : $user->reservations()->latest('id')->first(),
             'qrSvg' => $qr->svg($user),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
@@ -46,11 +58,12 @@ class DashboardController extends Controller
     {
         $reservations->expireOverdueCalls();
 
-        $active = $request->user()->activeReservation()->first();
+        // 同行者は、組の整理券の状態を見る（呼び出されたら、同行者のスマホにも出る）
+        $ticket = $request->user()->currentTicket();
 
         return response()->json([
-            'status' => $active?->status->value,
-            'waiting_ahead' => $this->waitingAhead($active, $reservations),
+            'status' => $ticket?->status->value,
+            'waiting_ahead' => $this->waitingAhead($ticket, $reservations),
         ]);
     }
 
