@@ -50,11 +50,11 @@ class HttpTest extends TestCase
         // 整理券は、登録しただけでは発行されない
         $this->assertSame(0, Reservation::count());
 
-        // マイページに、会員証QR・整理券の発行フォーム・ランキングへのリンクが出る
+        // マイページに、会員証QR・整理券を受け取る画面へのボタン・ランキングへのリンクが出る
         $this->get('/dashboard')->assertOk()
             ->assertSee(route('ranking'))
             ->assertSee('<svg', false)
-            ->assertSee('整理券を受け取る');
+            ->assertSee(route('reservations.create'));
     }
 
     public function test_登録の入力チェック(): void
@@ -105,6 +105,63 @@ class HttpTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('受付時間外');
         $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
         $this->assertSame(0, Reservation::count());
+    }
+
+    public function test_整理券は2段階で受け取る(): void
+    {
+        $this->actingAs($user = User::factory()->create());
+
+        // マイページにはボタンだけ。ゲームや人数を選ぶ欄はない。会員証QRがボタンより上にある
+        $this->get('/dashboard')->assertOk()
+            ->assertSee(route('reservations.create'))
+            ->assertDontSee('name="game_type"', false)
+            ->assertSeeInOrder(['会員証QRコード', '整理券を受け取る']);
+
+        // ボタンを押すと、ゲームと人数を選ぶ画面に移る。「戻る」でマイページに戻れる
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('name="game_type"', false)
+            ->assertSee('この内容で整理券を受け取る')
+            ->assertSee('戻る')
+            ->assertSee(route('dashboard'));
+
+        // 画面を開いただけでは、整理券は発行されない
+        $this->assertSame(0, Reservation::count());
+
+        // 選ばずに送ると、同じ画面に戻ってエラーが出る
+        $this->from('/reservations/create')
+            ->post('/reservations', ['party_size' => 2])
+            ->assertRedirect('/reservations/create')
+            ->assertSessionHasErrors('game_type');
+        $this->assertSame(0, Reservation::count());
+
+        // 「この内容で整理券を受け取る」を押して、はじめて発行される
+        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 2])
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', '整理券を発行しました。');
+        $this->assertSame(1, $user->reservations()->count());
+
+        // 整理券を持っているときは、整理番号が会員証QRより上。受け取る画面を開いても、マイページに戻される
+        $this->get('/dashboard')->assertOk()->assertSeeInOrder(['整理番号', '会員証QRコード']);
+        $this->get('/reservations/create')
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHasErrors('ticket');
+    }
+
+    public function test_整理券を受け取る画面は受付時間外なら発行の欄を出さない(): void
+    {
+        config(['ticket.reception.always_open' => false, 'ticket.reception.periods' => []]);
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/dashboard')->assertOk()->assertSee('受付時間外')->assertDontSee(route('reservations.create'));
+        $this->get('/reservations/create')->assertOk()->assertSee('受付時間外')->assertDontSee('name="game_type"', false);
+    }
+
+    public function test_整理券を受け取る画面は参加者だけが開ける(): void
+    {
+        $this->get('/reservations/create')->assertRedirect(route('login'));
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/reservations/create')->assertRedirect(route('staff.index'));
     }
 
     public function test_ログインとログアウト(): void

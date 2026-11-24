@@ -40,6 +40,7 @@ Route::middleware(['auth', 'guest.role'])->group(function () {
 
     Route::get('/ranking', [RankingController::class, 'show'])->name('ranking');
 
+    Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
     Route::post('/reservations', [ReservationController::class, 'store'])->name('reservations.store');
     Route::post('/reservations/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
 });

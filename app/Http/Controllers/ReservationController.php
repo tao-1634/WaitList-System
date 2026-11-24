@@ -4,16 +4,39 @@ namespace App\Http\Controllers;
 
 use App\Enums\GameType;
 use App\Exceptions\TicketException;
+use App\Services\ReceptionHours;
 use App\Services\ReservationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 /**
  * ログイン済みの参加者による、整理券の発行と取り消し。
  */
 class ReservationController extends Controller
 {
+    /**
+     * 整理券を受け取る画面（ゲームと人数を選ぶ）。
+     *
+     * マイページには「整理券を受け取る」ボタンだけを置き、押すとこの画面に来る。
+     * 2段階にして、まちがえて押してもすぐには発行されず、「戻る」で引き返せるようにしている。
+     */
+    public function create(Request $request, ReceptionHours $reception): View|RedirectResponse
+    {
+        // すでに整理券を持っている人は、マイページで自分の整理券を見てもらう
+        if ($request->user()->activeReservation()->exists()) {
+            return redirect()->route('dashboard')->withErrors(['ticket' => 'すでに整理券をお持ちです。']);
+        }
+
+        return view('reservations.create', [
+            'games' => GameType::cases(),
+            'maxPartySize' => (int) config('ticket.max_party_size'),
+            'isOpen' => $reception->isOpen(),
+            'receptionLabels' => $reception->labels(),
+        ]);
+    }
+
     public function store(Request $request, ReservationService $reservations): RedirectResponse
     {
         $data = $request->validate([
@@ -27,7 +50,8 @@ class ReservationController extends Controller
         try {
             $reservations->create($request->user(), GameType::from($data['game_type']), (int) $data['party_size']);
         } catch (TicketException $e) {
-            return back()->withErrors(['ticket' => $e->getMessage()]);
+            // 受付時間外になった、など。選んだ内容を残したまま、整理券を受け取る画面に戻す
+            return redirect()->route('reservations.create')->withErrors(['ticket' => $e->getMessage()])->withInput();
         }
 
         return redirect()->route('dashboard')->with('status', '整理券を発行しました。');

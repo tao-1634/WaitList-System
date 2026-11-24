@@ -1,4 +1,4 @@
-{{-- 整理券の入力項目（ゲームと人数）。登録画面とダッシュボードの両方で使う。 --}}
+{{-- 整理券の入力項目（ゲームと人数）。整理券を受け取る画面（reservations/create.blade.php）で使う。 --}}
 <fieldset>
     <legend class="field-label">ゲーム</legend>
     <div class="grid grid-cols-2 gap-3">

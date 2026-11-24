@@ -77,8 +77,9 @@
             @include('partials.member-qr')
         @endif
 
-        {{-- ---- 整理券を持っていないとき：発行フォーム ---- --}}
+        {{-- ---- 整理券を持っていないとき ---- --}}
         @unless ($reservation)
+            {{-- 前回の整理券の結果（不在で取り消された、など）。気づいてもらえるように、いちばん上に出す --}}
             @if ($last)
                 <section class="card">
                     <p class="text-sm text-slate-500">前回の整理券（{{ $last->id }}番・{{ $last->game_type->label() }}）</p>
@@ -97,26 +98,26 @@
                 </section>
             @endif
 
+            {{-- 会員証QR。入店やスコアの記録で見せるので、整理券のボタンより上に出す --}}
+            @include('partials.member-qr')
+
+            {{--
+                整理券は、ここでは発行しない。ボタンを押すと、ゲームと人数を選ぶ画面に移る（2段階）。
+                まちがえて押しても、次の画面の「戻る」で引き返せる。
+            --}}
             <section class="card">
-                <h2 class="mb-1 text-xl font-bold">整理券を受け取る</h2>
-                <p class="mb-4 text-sm text-slate-500">1組につき、代表の方1人が受け取ってください。</p>
+                <h2 class="text-xl font-bold">整理券</h2>
+                <p class="mt-1 text-sm text-slate-600">ダーツ・ビリヤードの順番待ちをするときは、代表の方1人が受け取ってください。</p>
 
                 @if ($isOpen)
-                    <form method="POST" action="{{ route('reservations.store') }}" class="space-y-5">
-                        @csrf
-                        @include('partials.ticket-fields')
-                        <button type="submit" class="btn btn-primary w-full">整理券を受け取る</button>
-                    </form>
+                    <a href="{{ route('reservations.create') }}" class="btn btn-primary mt-4 w-full">整理券を受け取る</a>
                 @else
-                    <p class="font-bold text-rose-700">ただいま受付時間外です。</p>
+                    <p class="mt-4 font-bold text-rose-700">ただいま受付時間外です。</p>
                     @if ($receptionLabels)
                         <p class="mt-2 text-sm text-slate-600">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
                     @endif
                 @endif
             </section>
-
-            {{-- 整理券を持っていないときは、会員証QRはいちばん下 --}}
-            @include('partials.member-qr')
         @endunless
     </div>
 @endsection

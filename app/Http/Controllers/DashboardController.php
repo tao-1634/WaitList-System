@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\GameType;
 use App\Enums\ReservationStatus;
 use App\Models\Reservation;
 use App\Services\MemberQr;
@@ -35,8 +34,6 @@ class DashboardController extends Controller
             // 整理券を持っていないときに、直前の結果（退店・キャンセル・不在）を見せる
             'last' => $active ? null : $user->reservations()->latest('id')->first(),
             'qrSvg' => $qr->svg($user),
-            'games' => GameType::cases(),
-            'maxPartySize' => (int) config('ticket.max_party_size'),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
         ]);
