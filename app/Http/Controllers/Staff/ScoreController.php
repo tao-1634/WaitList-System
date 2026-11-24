@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -69,17 +70,64 @@ class ScoreController extends Controller
         $data = $this->validateScore($request);
         $player = $this->findPlayer($request);
 
-        $score = new DartScore($data);
-        $score->user()->associate($player);
-        $score->recorder()->associate($request->user());
-        $score->save();
+        // 「直前に記録があります」の確認で「それでも記録する」を押したとき、その人のIDが送られてくる。
+        // 確認したのと別の人を選び直していたら、確認はやり直し（IDが一致するときだけ確認を省く）。
+        // 配列などが送られてきたときは、確認していないものとして扱う。
+        $confirmFor = $request->input('confirm_duplicate_for');
+        $confirmed = is_scalar($confirmFor) && (string) $confirmFor === (string) $player->id;
+
+        $result = DB::transaction(function () use ($data, $player, $request, $confirmed) {
+            // 2台のタブレットで同時に「記録する」を押しても、1つずつ順番に処理させる。
+            // 2台目は、1台目が保存した記録を「直前の記録」として見つけて、確認を出す。
+            User::query()->whereKey($player->id)->lockForUpdate()->first();
+
+            if (! $confirmed && ($recent = $this->recentScoreOf($player))) {
+                return $recent;
+            }
+
+            $score = new DartScore($data);
+            $score->user()->associate($player);
+            $score->recorder()->associate($request->user());
+            $score->save();
+
+            return $score;
+        });
+
+        // 直前の記録が見つかった（まだ保存していない）。入力した内容を残したまま、確認を出して戻す
+        if (! $result->wasRecentlyCreated) {
+            return redirect()->route('staff.scores.index')->withInput()->with('duplicate', [
+                'player_id' => $player->id,
+                'nickname' => $player->nickname,
+                'score_id' => $result->id,
+                'minutes_ago' => (int) $result->created_at->diffInMinutes(now(), true),
+                'summary' => sprintf('%s・%d本・残り%d・PPD %.2f', $result->game->label(), $result->darts_thrown, $result->remaining_points, $result->ppd),
+            ]);
+        }
 
         $rank = $ranking->entryOf($player)['rank'];
 
         return redirect()->route('staff.scores.index')->with(
             'status',
-            sprintf('%s様の記録を保存しました（%s・PPD %.2f・現在%d位）。', $player->nickname, $score->game->label(), $score->ppd, $rank),
+            sprintf('%s様の記録を保存しました（%s・PPD %.2f・現在%d位）。', $player->nickname, $result->game->label(), $result->ppd, $rank),
         );
+    }
+
+    /**
+     * その人の、直前（config の score_duplicate_minutes 分以内）の記録。なければ null。
+     */
+    private function recentScoreOf(User $player): ?DartScore
+    {
+        $minutes = (int) config('ticket.score_duplicate_minutes');
+
+        if ($minutes <= 0) {
+            return null;
+        }
+
+        return DartScore::query()
+            ->where('user_id', $player->id)
+            ->where('created_at', '>=', now()->subMinutes($minutes))
+            ->latest('id')
+            ->first();
     }
 
     public function edit(DartScore $score): View
@@ -172,28 +220,57 @@ class ScoreController extends Controller
      * 選びやすいように、「いまダーツをプレイ中」「さっき退店した」組の人をボタンで出す。
      * 代表者のあとに、その組の同行者（同行者用QRコードで参加した人）も並べる。プレイ中の組を先に並べる。
      *
-     * @return Collection<int, array{id: int, nickname: string, playing: bool}>
+     * それぞれに、今回の来店（入店してから）で記録した回数と、最後に記録した時刻をつける。
+     * ほかのスタッフがもう記録したかどうかを、選ぶ前に確かめられるようにするため。
+     *
+     * @return Collection<int, array{id: int, nickname: string, playing: bool, recorded: int, last_recorded_at: ?\Carbon\CarbonInterface, recent: bool}>
      */
     private function candidates(): Collection
     {
-        return Reservation::query()
+        $reservations = Reservation::query()
             ->with(['user:id,nickname', 'companions:id,nickname'])
             ->where('game_type', GameType::Darts)
             ->whereIn('status', [ReservationStatus::Entering, ReservationStatus::Leaving])
             ->latest('checked_in_at')
             ->limit(12)
-            ->get()
-            ->flatMap(function (Reservation $r) {
-                $playing = $r->status === ReservationStatus::Entering;
+            ->get();
 
-                return collect([$r->user])->concat($r->companions)->map(fn (User $u) => [
-                    'id' => $u->id,
-                    'nickname' => $u->nickname,
-                    'playing' => $playing,
-                ]);
-            })
+        $people = $reservations->flatMap(function (Reservation $r) {
+            $playing = $r->status === ReservationStatus::Entering;
+
+            return collect([$r->user])->concat($r->companions)->map(fn (User $u) => [
+                'user' => $u,
+                'playing' => $playing,
+                'since' => $r->checked_in_at,
+            ]);
+        })
             ->sortByDesc('playing')
-            ->unique('id')
+            ->unique(fn (array $p) => $p['user']->id)
             ->values();
+
+        // 候補の人たちの記録を、まとめて1回で読み込む（1人ずつ問い合わせると遅くなるため）
+        $scores = $people->isEmpty() ? collect() : DartScore::query()
+            ->whereIn('user_id', $people->map(fn (array $p) => $p['user']->id))
+            ->where('created_at', '>=', $people->min('since'))
+            ->get(['user_id', 'created_at'])
+            ->groupBy('user_id');
+
+        $minutes = (int) config('ticket.score_duplicate_minutes');
+
+        return $people->map(function (array $p) use ($scores, $minutes) {
+            // 今回の来店（入店してから）の記録だけを数える
+            $mine = $scores->get($p['user']->id, collect())->filter(fn (DartScore $s) => $s->created_at->gte($p['since']));
+            $last = $mine->max('created_at');
+
+            return [
+                'id' => $p['user']->id,
+                'nickname' => $p['user']->nickname,
+                'playing' => $p['playing'],
+                'recorded' => $mine->count(),
+                'last_recorded_at' => $last,
+                // 保存するときに「直前に記録があります」と確認が出る人
+                'recent' => $last !== null && $minutes > 0 && $last->gte(now()->subMinutes($minutes)),
+            ];
+        });
     }
 }

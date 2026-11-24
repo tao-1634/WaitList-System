@@ -170,6 +170,101 @@ class RankingTest extends TestCase
         $this->assertSame(1, DartScore::count());
     }
 
+    public function test_直前に同じ人の記録があると保存する前に確認を出す(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($this->staff());
+        $input = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $first = DartScore::firstOrFail();
+
+        // 3分後に、ほかのスタッフが同じゲームを記録しようとした → 保存せずに、確認を出して戻す
+        $this->travel(3)->minutes();
+        $this->post('/staff/scores', $input)
+            ->assertRedirect(route('staff.scores.index'))
+            ->assertSessionHas('duplicate.player_id', $player->id)
+            ->assertSessionHasInput('darts_thrown', 21);
+        $this->assertSame(1, DartScore::count());
+
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('たろう様は、3分前に記録があります。まだ保存していません。')
+            ->assertSee("No.{$first->id}")
+            ->assertSee('301・21本・残り0・PPD 14.33')
+            ->assertSee('name="confirm_duplicate_for" value="'.$player->id.'"', false)
+            ->assertSee('それでも記録する');
+
+        // 別のゲームだったので「それでも記録する」→ 保存される
+        $this->post('/staff/scores', $input + ['confirm_duplicate_for' => $player->id])->assertSessionHas('status');
+        $this->assertSame(2, DartScore::count());
+    }
+
+    public function test_確認は選んだ人が変わったら引き継がない(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $hanako = User::factory()->create(['nickname' => 'はなこ']);
+        $this->actingAs($this->staff());
+        $score = fn (User $u, array $extra = []) => $this->post('/staff/scores', ['player_id' => $u->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0] + $extra);
+
+        $score($taro);
+        $score($hanako);
+
+        // たろうさんの確認のIDを付けたまま、はなこさんを記録しようとしても、確認は省かれない
+        $score($hanako, ['confirm_duplicate_for' => $taro->id])->assertSessionHas('duplicate.player_id', $hanako->id);
+        // 配列などのでたらめな値でも、確認は省かれない
+        $score($hanako, ['confirm_duplicate_for' => [$hanako->id]])->assertSessionHas('duplicate.player_id', $hanako->id);
+        $this->assertSame(2, DartScore::count());
+    }
+
+    public function test_時間がたっていれば確認は出ない(): void
+    {
+        $player = User::factory()->create();
+        $this->actingAs($this->staff());
+        $input = ['player_id' => $player->id, 'game' => 501, 'darts_thrown' => 30, 'remaining_points' => 0];
+
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $this->travel(6)->minutes();
+        $this->post('/staff/scores', $input)->assertSessionHas('status')->assertSessionMissing('duplicate');
+        $this->assertSame(2, DartScore::count());
+
+        // 設定を 0 にすると、確認しない
+        config(['ticket.score_duplicate_minutes' => 0]);
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $this->assertSame(3, DartScore::count());
+    }
+
+    public function test_候補のボタンに今回の来店で記録した回数と時刻が出る(): void
+    {
+        $this->travelTo('2026-12-18 13:00:00');
+        $service = app(ReservationService::class);
+        $player = User::factory()->create(['nickname' => 'たろう']);
+
+        // 前回の来店の記録（数えない）
+        $this->score($player, DartsGame::Game301, 21, 0);
+        $this->travel(1)->hours();
+
+        $service->create($player, GameType::Darts, 1);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($player->qr_token);
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/scores')->assertOk()->assertDontSee('記録1回');
+
+        $this->travel(10)->minutes();
+        $this->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0]);
+
+        // 直前（5分以内）の記録は、黄色で目立たせる
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('記録1回・最後 14:10')
+            ->assertSee('bg-amber-200', false);
+
+        // 時間がたつと、黄色ではなくなる
+        $this->travel(6)->minutes();
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('記録1回・最後 14:10')
+            ->assertDontSee('bg-amber-200 font-bold', false);
+    }
+
     public function test_スコアの入力チェック(): void
     {
         $player = User::factory()->create(['nickname' => 'たろう']);

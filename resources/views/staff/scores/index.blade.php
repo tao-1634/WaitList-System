@@ -38,6 +38,7 @@
                             @if ($candidates->isEmpty())
                                 <p class="mt-1 text-sm text-slate-500">いまダーツをプレイ中の人はいません。</p>
                             @else
+                                <p class="mt-1 text-xs text-slate-500">「記録◯回」は、今回の来店で記録した回数です。黄色は、{{ config('ticket.score_duplicate_minutes') }}分以内に記録がある人です。</p>
                                 <div class="mt-1 flex flex-wrap gap-2">
                                     @foreach ($candidates as $candidate)
                                         <button type="button"
@@ -49,6 +50,14 @@
                                             data-player-id="{{ $candidate['id'] }}" data-player-name="{{ $candidate['nickname'] }}">
                                             {{ $candidate['nickname'] }}
                                             <span class="text-xs font-normal">{{ $candidate['playing'] ? 'プレイ中' : '退店済み' }}</span>
+                                            {{-- 今回の来店で、もう記録したか。直前（数分以内）に記録した人は目立たせる --}}
+                                            @if ($candidate['recorded'] > 0)
+                                                <span @class([
+                                                    'rounded-md px-1.5 py-0.5 text-xs',
+                                                    'bg-amber-200 font-bold text-amber-950' => $candidate['recent'],
+                                                    'bg-white/70 font-normal text-slate-600' => ! $candidate['recent'],
+                                                ])>記録{{ $candidate['recorded'] }}回・最後 {{ $candidate['last_recorded_at']->format('H:i') }}</span>
+                                            @endif
                                         </button>
                                     @endforeach
                                 </div>
@@ -69,7 +78,27 @@
 
                 @include('staff.scores._fields', ['score' => null])
 
-                <button type="submit" class="btn btn-primary w-full">記録する</button>
+                @if ($duplicate = session('duplicate'))
+                    {{--
+                        同じ人の記録が直前にあったので、まだ保存していない。
+                        別のゲームなら、もう一度押せば保存される（confirm_duplicate_for にその人のIDを入れて送る）。
+                    --}}
+                    <div role="alert" class="rounded-xl bg-amber-50 px-4 py-4 ring-2 ring-amber-400">
+                        <p class="font-black text-amber-950">
+                            {{ $duplicate['nickname'] }}様は、{{ $duplicate['minutes_ago'] === 0 ? '1分以内' : $duplicate['minutes_ago'].'分前' }}に記録があります。まだ保存していません。
+                        </p>
+                        <p class="mt-1 text-sm text-amber-950">直前の記録（No.{{ $duplicate['score_id'] }}）：{{ $duplicate['summary'] }}</p>
+                        <p class="mt-2 text-sm text-amber-950">
+                            ほかのスタッフが同じゲームを記録していないか、確認してください。別のゲームなら「それでも記録する」を押してください。
+                        </p>
+                    </div>
+                    <input type="hidden" name="confirm_duplicate_for" value="{{ $duplicate['player_id'] }}">
+                    <button type="submit" class="btn btn-primary w-full">それでも記録する</button>
+                    {{-- やめるときは、入力した内容ごと消して最初に戻る --}}
+                    <a href="{{ route('staff.scores.index') }}" class="btn btn-quiet w-full">記録しないで戻る</a>
+                @else
+                    <button type="submit" class="btn btn-primary w-full">記録する</button>
+                @endif
             </form>
         </section>
 
