@@ -1,0 +1,12 @@
+# 本番用のMySQLの設定。メモリ1GBのサーバーで、PHPやCaddyと一緒に動かすために、使うメモリを減らす。
+[mysqld]
+# 性能を細かく記録する機能。メモリを多く使うので切る（このシステムの規模では不要）
+performance_schema = OFF
+# データを覚えておくメモリ（初期値128MB）。整理券のデータは小さいので、これで十分
+innodb_buffer_pool_size = 128M
+# 同時につなげる数。PHP-FPMの数（6）より十分多ければよい
+max_connections = 30
+tmp_table_size = 16M
+max_heap_table_size = 16M
+# 接続のたびに名前の逆引き（DNS）をしない
+skip-name-resolve

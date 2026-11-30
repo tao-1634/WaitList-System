@@ -1,0 +1,16 @@
+# ドメインがまだないとき用（先生のVPSでのテストなど）。https://サーバーのIPアドレス で開く。
+# 証明書は Caddy が自分で作る「自己署名証明書」なので、ブラウザに警告が出る（テストなので、承知のうえで進む）。
+{
+    # IPアドレスで開いたとき（サーバー名が送られてこないとき）に使う証明書の名前
+    default_sni {$SERVER_IP}
+}
+
+https://{$SERVER_IP} {
+    tls internal
+    import /etc/caddy/app.caddy
+}
+
+# http で来たら https に移す
+http://{$SERVER_IP} {
+    redir https://{host}{uri} permanent
+}

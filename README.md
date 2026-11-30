@@ -229,6 +229,10 @@ docker compose exec app php artisan staff:create
 
 Laravel 9は公式のセキュリティ修正が2024年2月で終わっているため、インターネットに公開するこのシステムでは12を使っている。
 
+## サーバーに載せる（本番・テスト）
+
+VPSに載せる手順は [DEPLOY.md](DEPLOY.md) にまとめてある。本番用のDocker構成は `compose.prod.yml` と `docker/prod/` （開発用の `compose.yml` とは別物）。
+
 ## 本番に載せるときのチェックリスト
 
 - [ ] `.env` の `APP_ENV=production`、`APP_DEBUG=false`（`true` のままだと、エラー画面に内部の情報が出てしまう）
