@@ -220,6 +220,12 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
 Docker公式の手順（apt リポジトリを使う方法）で入れる。**コマンドは変わることがあるので、公式ページ https://docs.docker.com/engine/install/ubuntu/ と見比べてから実行する。**
 
+Ubuntuの標準リポジトリにある非公式のパッケージ（`docker.io` など）が入っていると、ぶつかる。入っていないことを確かめる（何も出なければよい。初期状態のVPSなら、ふつうは何も出ない）。
+
+```bash
+dpkg -l | grep -Ei 'docker|containerd|podman|runc'
+```
+
 ```bash
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl
@@ -228,8 +234,22 @@ sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyring
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 ```
 
+Dockerのパッケージを取ってくる場所（リポジトリ）を登録する。今の公式手順は、`docker.sources` というファイルに書く形（deb822形式）。古い記事には1行の `docker.list` に書く形もあるが、両方は作らない（同じ場所が2回登録されて、apt が警告を出す）。
+
 ```bash
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+```
+
+書けたか確かめる（`Suites: noble` になっていればよい。noble は Ubuntu 24.04 の呼び名）。
+
+```bash
+cat /etc/apt/sources.list.d/docker.sources
 ```
 
 ```bash
