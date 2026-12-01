@@ -42,7 +42,7 @@
                         </form>
                     @endif
                 @else
-                    <p class="mt-4 text-xs text-slate-500">入店のときは、代表の{{ $group->user->nickname }}様の会員証QRで照合します。</p>
+                    <p class="mt-4 text-xs text-slate-500">入店のときは、あなたの会員証QRでも、代表の{{ $group->user->nickname }}様の会員証QRでも照合できます。</p>
                     {{-- まちがえて参加したときに抜けられる。プレイ中は抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
                     @if ($group->status !== ReservationStatus::Entering)
                         <form method="POST" action="{{ route('companions.leave') }}" class="mt-4"

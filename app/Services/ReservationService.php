@@ -175,7 +175,8 @@ class ReservationService
 
     /**
      * 入店照合。会員証QRの中身（ランダムな文字列）か、整理番号（数字）を受け取る。
-     * 呼び出されている本人だけが通る。それ以外は、理由をつけたエラーにして、DBは変更しない。
+     * 呼び出されている組の人だけが通る（代表者でも、同行者として参加した人の会員証QRでもよい）。
+     * それ以外は、理由をつけたエラーにして、DBは変更しない。
      *
      * 結果は2通り（戻り値の status で見分ける）:
      *   - entering … 台が空いていたので、入店した
@@ -535,8 +536,20 @@ class ReservationService
             throw new TicketException('無効なQRコードです。');
         }
 
-        return Reservation::query()->where('active_user_id', $user->getKey())->first()
-            ?? $user->reservations()->latest('id')->first()
+        // 代表者として持っている整理券 → 同行者として参加している組の整理券の順に探す。
+        // 同行者のQRでも、組の整理券（代表者の整理券）で照合する。
+        $active = Reservation::query()->where('active_user_id', $user->getKey())->first()
+            ?? $user->activeGroup()->first();
+        if ($active !== null) {
+            return $active;
+        }
+
+        // どちらもないときは、終わった整理券のうち、いちばん新しいもの（「退店済み」などの理由を出すため）。
+        // 自分の整理券と、同行者として参加した整理券の両方から選ぶ。
+        $ownLast = $user->reservations()->latest('id')->first();
+        $groupLast = $user->companionOf()->latest('reservations.id')->first();
+
+        return collect([$ownLast, $groupLast])->filter()->sortByDesc('id')->first()
             ?? throw new TicketException('整理券をお持ちではありません。');
     }
 

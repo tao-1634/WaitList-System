@@ -146,6 +146,74 @@ class CompanionTest extends TestCase
         $this->assertNotSame('', $afterSwap);
     }
 
+    // ---- 入店照合 ----
+
+    public function test_同行者の会員証_q_rでも組の整理券で入店できる(): void
+    {
+        $reservation = $this->ticket(3);
+        $this->service->join($companion = User::factory()->create(['nickname' => 'どうこう']), $reservation);
+        $this->actingAs(User::factory()->staff()->create());
+
+        // 呼び出される前は、同行者のQRでも代表者のQRと同じ理由で断る
+        $this->postJson('/staff/checkin', ['code' => $companion->qr_token])
+            ->assertStatus(422)->assertJson(['ok' => false, 'message' => 'まだ呼び出されていません。']);
+
+        $this->service->callNext(GameType::Darts);
+
+        // 同行者のQRで照合すると、組の整理券（代表者の整理券）が入店になる。だれのQRだったかも出す
+        $this->postJson('/staff/checkin', ['code' => $companion->qr_token])->assertOk()->assertJson([
+            'ok' => true,
+            'result' => 'entered',
+            'message' => 'だいひょう様の組 いらっしゃいませ',
+            'detail' => "{$reservation->id}番・ダーツ・3名（同行者 どうこう様のQRで照合）",
+        ]);
+        $this->assertSame(ReservationStatus::Entering, $reservation->fresh()->status);
+
+        // 続けて代表者のQRを読んでも、二重には入店しない
+        $this->postJson('/staff/checkin', ['code' => $reservation->user->qr_token])
+            ->assertStatus(422)->assertJson(['message' => 'すでに入店しています。']);
+    }
+
+    public function test_代表者の会員証_q_rで照合したときの表示は今までどおり(): void
+    {
+        $reservation = $this->ticket(2);
+        $this->service->join(User::factory()->create(), $reservation);
+        $this->service->callNext(GameType::Darts);
+        $this->actingAs(User::factory()->staff()->create());
+
+        $this->postJson('/staff/checkin', ['code' => $reservation->user->qr_token])->assertOk()->assertJson([
+            'message' => 'だいひょう様 いらっしゃいませ',
+            'detail' => "{$reservation->id}番・ダーツ・2名",
+        ]);
+    }
+
+    public function test_組が終わったり組から抜けたりした同行者の_q_rでは入店できない(): void
+    {
+        $reservation = $this->ticket(3);
+        $this->service->join($stayed = User::factory()->create(), $reservation);
+        $this->service->join($left = User::factory()->create(), $reservation);
+
+        // 組から抜けた人のQRは、その組の整理券として扱わない
+        $this->service->leave($left);
+        $this->service->callNext(GameType::Darts);
+        $this->assertTicketError('整理券をお持ちではありません。', fn () => $this->service->checkIn($left->qr_token));
+
+        // 退店して組が終わったあとは、同行者のQRでも「退店済み」と理由を出す
+        $this->service->checkIn($stayed->qr_token);
+        $this->service->checkOut($reservation->fresh());
+        $this->assertTicketError('退店済みの整理券です。', fn () => $this->service->checkIn($stayed->qr_token));
+    }
+
+    private function assertTicketError(string $message, callable $callback): void
+    {
+        try {
+            $callback();
+            $this->fail("TicketException（{$message}）が出なかった");
+        } catch (TicketException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+    }
+
     public function test_参加できないときは理由が出て参加にならない(): void
     {
         $reservation = $this->ticket(2);

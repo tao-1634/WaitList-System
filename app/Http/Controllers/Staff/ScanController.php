@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\Enums\ReservationStatus;
 use App\Exceptions\TicketException;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\ReservationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,12 +52,21 @@ class ScanController extends Controller
         $nickname = $reservation->user->nickname;
         $summary = "{$reservation->id}番・{$reservation->game_type->label()}・{$reservation->party_size}名";
 
+        // 同行者の会員証QRで照合したときは、だれのQRだったかも出す（スタッフが組を取り違えないように）
+        $scanned = User::query()->where('qr_token', trim($data['code']))->first();
+        if ($scanned !== null && $scanned->isNot($reservation->user)) {
+            $nickname .= '様の組';
+            $summary .= "（同行者 {$scanned->nickname}様のQRで照合）";
+        } else {
+            $nickname .= '様';
+        }
+
         // 満台だったとき。到着を記録して、台が空くまで待ってもらう（30分の期限は止まる）。
         if ($reservation->status === ReservationStatus::Arrived) {
             return response()->json([
                 'ok' => true,
                 'result' => 'waiting',
-                'message' => "{$nickname}様 満台のためお待ちください",
+                'message' => "{$nickname} 満台のためお待ちください",
                 'detail' => "{$summary}。到着を記録しました。台が空いたら、もう一度読み取るか、店舗画面の「入店させる」を押してください。",
             ]);
         }
@@ -64,7 +74,7 @@ class ScanController extends Controller
         return response()->json([
             'ok' => true,
             'result' => 'entered',
-            'message' => "{$nickname}様 いらっしゃいませ",
+            'message' => "{$nickname} いらっしゃいませ",
             'detail' => $summary,
         ]);
     }
