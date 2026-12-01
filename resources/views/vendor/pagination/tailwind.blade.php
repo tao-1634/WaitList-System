@@ -14,10 +14,10 @@
             {{-- 前へ --}}
             <li>
                 @if ($paginator->onFirstPage())
-                    <span class="inline-flex min-h-10 items-center rounded px-3 text-sm font-bold text-slate-400 ring-1 ring-slate-200" aria-disabled="true">前へ</span>
+                    <span class="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold text-slate-400 ring-1 ring-slate-200" aria-disabled="true">前へ</span>
                 @else
                     <a href="{{ $paginator->previousPageUrl() }}" rel="prev"
-                        class="inline-flex min-h-10 items-center rounded bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">前へ</a>
+                        class="inline-flex min-h-10 items-center rounded-lg bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">前へ</a>
                 @endif
             </li>
 
@@ -31,10 +31,10 @@
                     @foreach ($element as $page => $url)
                         <li>
                             @if ($page == $paginator->currentPage())
-                                <span class="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-indigo-600 px-3 text-sm font-bold tabular-nums text-white" aria-current="page">{{ $page }}</span>
+                                <span class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-bold tabular-nums text-white" aria-current="page">{{ $page }}</span>
                             @else
                                 <a href="{{ $url }}" aria-label="{{ $page }}ページ目へ"
-                                    class="inline-flex min-h-10 min-w-10 items-center justify-center rounded bg-white px-3 text-sm font-bold tabular-nums text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">{{ $page }}</a>
+                                    class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-white px-3 text-sm font-bold tabular-nums text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">{{ $page }}</a>
                             @endif
                         </li>
                     @endforeach
@@ -45,9 +45,9 @@
             <li>
                 @if ($paginator->hasMorePages())
                     <a href="{{ $paginator->nextPageUrl() }}" rel="next"
-                        class="inline-flex min-h-10 items-center rounded bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">次へ</a>
+                        class="inline-flex min-h-10 items-center rounded-lg bg-white px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">次へ</a>
                 @else
-                    <span class="inline-flex min-h-10 items-center rounded px-3 text-sm font-bold text-slate-400 ring-1 ring-slate-200" aria-disabled="true">次へ</span>
+                    <span class="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-bold text-slate-400 ring-1 ring-slate-200" aria-disabled="true">次へ</span>
                 @endif
             </li>
         </ul>

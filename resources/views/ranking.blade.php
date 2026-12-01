@@ -71,7 +71,7 @@
                     <ol class="mt-4 divide-y divide-[#e8e9e3]">
                         @foreach ($ranking as $entry)
                             @php $isMe = $entry['user']->is($user); @endphp
-                            <li @class(['flex items-center gap-3 py-3', 'rounded bg-indigo-50 px-2 font-bold' => $isMe])>
+                            <li @class(['flex items-center gap-3 py-3', 'rounded-lg bg-indigo-50 px-2 font-bold' => $isMe])>
                                 {{-- 1〜3位はメダルの色 --}}
                                 <span @class([
                                     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-black tabular-nums',
