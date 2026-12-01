@@ -72,14 +72,20 @@ class QueueController extends Controller
     }
 
     /**
-     * 同行者を1人だけ退店にする（＝組から外す）。来ていない人・先に帰った人がいるとき。
+     * 組の1人だけを退店にする（来ていない人・先に帰った人がいるとき）。
+     * 代表者のときは、いちばん先に参加した同行者が新しい代表者になる。
      */
-    public function removeCompanion(Reservation $reservation, User $companion): RedirectResponse
+    public function checkOutMember(Reservation $reservation, User $member): RedirectResponse
     {
-        return $this->run(function () use ($reservation, $companion) {
-            $this->reservations->removeCompanionByStaff($reservation, $companion);
+        return $this->run(function () use ($reservation, $member) {
+            $after = $this->reservations->checkOutMember($reservation, $member);
 
-            return "{$reservation->id}番の同行者 {$companion->nickname}様を退店にしました（組から外しました）。";
+            // $reservation は操作の前の状態（URLから読んだもの）。代表者だったかは、こちらで見る
+            if ($reservation->user_id === $member->getKey()) {
+                return "{$reservation->id}番の代表 {$member->nickname}様を退店にしました。新しい代表は {$after->user->nickname}様です。";
+            }
+
+            return "{$reservation->id}番の {$member->nickname}様を退店にしました（グループから外しました）。";
         });
     }
 

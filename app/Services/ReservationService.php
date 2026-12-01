@@ -365,15 +365,21 @@ class ReservationService
     }
 
     /**
-     * スタッフが、同行者を組から外す（来ていない人がいるとき、先に帰った人がいるときなど）。
-     * 終わっていない整理券なら、どの状態でも外せる（プレイ中も）。
-     * 外された人は、この組と関係がなくなる（スコア入力の候補から消え、自分で整理券を受け取れるようになる）。
+     * スタッフが、組の1人だけを退店にする（来ていない人・先に帰った人がいるとき）。
+     * 終わっていない整理券なら、どの状態でも使える（プレイ中も）。組の整理券そのものは続く。
+     *
+     *   - 同行者のとき … 組から外す
+     *   - 代表者のとき … いちばん先に参加した同行者が、新しい代表者になる（整理券を引き継ぐ）。
+     *                     同行者がいないとき（1人だけの組）は、組の「退店」「不在」を使ってもらう
+     *
+     * 退店にした人は、この組と関係がなくなる（スコア入力の候補から消え、自分で整理券を受け取れるようになる）。
+     * 戻り値の整理券の user が、操作のあとの代表者。
      */
-    public function removeCompanionByStaff(Reservation $reservation, User $companion): Reservation
+    public function checkOutMember(Reservation $reservation, User $member): Reservation
     {
         $this->expireOverdueCalls();
 
-        return DB::transaction(function () use ($reservation, $companion) {
+        return DB::transaction(function () use ($reservation, $member) {
             // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す
             $fresh = Reservation::query()
                 ->whereNotNull('active_user_id')
@@ -384,7 +390,25 @@ class ReservationService
                 throw new TicketException('終わった整理券です。');
             }
 
-            return $this->detachCompanion($fresh, $companion);
+            if ($fresh->user_id !== $member->getKey()) {
+                return $this->detachCompanion($fresh, $member)->load('user');
+            }
+
+            // 代表者のとき。いちばん先に参加した同行者に引き継ぐ
+            $successor = $fresh->companions()->first();
+            if ($successor === null) {
+                throw new TicketException('同行者がいない組です。組全体の「退店」か「不在」を使ってください。');
+            }
+
+            // 先に同行者の一覧から外してから、代表者にする（同じ人が代表者と同行者を兼ねないように）
+            $fresh->companions()->detach($successor);
+            $fresh->user()->associate($successor);
+            $fresh->applyStatus($fresh->status); // active_user_id（1人1枚のための列）も新しい代表者にする
+            // 同行者用QRコードは、新しい代表者のマイページに出る。古いQRコードは使えなくする
+            $fresh->invite_token = Str::random(40);
+            $fresh->save();
+
+            return $fresh;
         });
     }
 

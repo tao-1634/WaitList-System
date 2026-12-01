@@ -47,7 +47,7 @@ class DashboardController extends Controller
             // 整理券に関わっていないときに、直前の結果（退店・キャンセル・不在）を見せる
             'last' => $ticket ? null : $user->reservations()->latest('id')->first(),
             'qrSvg' => $qr->svg($user),
-            'companionsKey' => $this->companionsKey($own),
+            'membersKey' => $this->membersKey($ticket),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
         ]);
@@ -68,29 +68,34 @@ class DashboardController extends Controller
         return response()->json([
             'status' => $ticket?->status->value,
             'waiting_ahead' => $this->waitingAhead($ticket, $reservations),
-            // 代表者の画面で、同行者が参加した・抜けたことに気づくため
-            'companions' => $this->companionsKey($own),
+            // グループの顔ぶれが変わったことに気づくため（membersKey の説明を参照）
+            'members' => $this->membersKey($ticket),
         ]);
     }
 
     /**
-     * 同行者の顔ぶれを表す文字列（代表者のときだけ。それ以外は空文字）。
-     * 画面を表示したときの値と、数秒おきに取りに来た値が違えば、同行者が変わったとわかる。
+     * グループの顔ぶれ（代表者と同行者）を表す文字列。整理券に関わっていなければ空文字。
+     * 画面を表示したときの値と、数秒おきに取りに来た値が違えば、顔ぶれが変わったとわかる。
      *
-     * 中間テーブルの行のID（参加するたびに新しい番号になり、使い回されない）を並べている。
-     * 人数だけだと「1人抜けて、別の1人が入った」ときに気づけないため。
+     *   - 代表者の画面 … 同行者が参加した・抜けたら、一覧を新しくするために読み直す
+     *   - 同行者の画面 … 代表者が先に退店して、自分が新しい代表者になったら、代表者の画面に切り替える
+     *
+     * 「代表者のID:中間テーブルの行のID,…」の形。行のIDは参加するたびに新しい番号になり、使い回されない
+     * （人数だけだと「1人抜けて、別の1人が入った」ときに気づけないため）。
      */
-    private function companionsKey(?Reservation $own): string
+    private function membersKey(?Reservation $ticket): string
     {
-        if (! $own) {
+        if (! $ticket) {
             return '';
         }
 
-        return DB::table('reservation_companions')
-            ->where('reservation_id', $own->id)
+        $companions = DB::table('reservation_companions')
+            ->where('reservation_id', $ticket->id)
             ->orderBy('id')
             ->pluck('id')
             ->implode(',');
+
+        return "{$ticket->user_id}:{$companions}";
     }
 
     private function waitingAhead(?Reservation $reservation, ReservationService $reservations): ?int

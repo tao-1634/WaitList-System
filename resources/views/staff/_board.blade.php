@@ -35,11 +35,11 @@
                 <h3 class="text-sm font-bold text-amber-900">呼び出し中（来店を待っています）</h3>
 
                 @forelse ($lane['calling'] as $reservation)
-                    {{-- flex-wrap：同行者の一覧（w-full）だけを、次の行に横幅いっぱいで出す --}}
+                    {{-- flex-wrap：メンバーの一覧（w-full）だけを、次の行に横幅いっぱいで出す --}}
                     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200">
                         <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
-                            <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
+                            <span class="ml-1 font-bold">グループ</span>
                             <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
                             <span class="block text-sm text-slate-600">
                                 {{ $reservation->called_at->format('H:i') }} 呼び出し・
@@ -51,7 +51,7 @@
                             @csrf
                             <button type="submit" class="btn btn-danger">不在</button>
                         </form>
-                        @include('staff._companions')
+                        @include('staff._members')
                     </div>
                 @empty
                     <p class="mt-2 text-sm text-slate-600">呼び出し中のお客様はいません。</p>
@@ -81,14 +81,14 @@
                         <div class="mt-3 rounded-lg bg-white p-3 ring-1 ring-sky-200">
                             <p>
                                 <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
-                                <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
+                                <span class="ml-1 font-bold">グループ</span>
                                 <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
                                 <span class="block text-sm text-slate-600">
                                     {{ $reservation->arrived_at->format('H:i') }} 到着・待ち
                                     <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->arrived_at->getTimestampMs() }}"></span>
                                 </span>
                             </p>
-                            @include('staff._companions')
+                            @include('staff._members')
                             <div class="mt-2 flex gap-2">
                                 {{-- 上から「空いている台の数」だけ押せる --}}
                                 <form method="POST" action="{{ route('staff.enter', $reservation) }}" class="flex-1">
@@ -115,7 +115,7 @@
                     <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
                         <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
-                            <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
+                            <span class="ml-1 font-bold">グループ</span>
                             <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
                             <span class="block text-sm text-slate-600">
                                 {{ $reservation->checked_in_at->format('H:i') }} 入店・経過
@@ -127,7 +127,7 @@
                             @csrf
                             <button type="submit" class="btn btn-checkout">退店</button>
                         </form>
-                        @include('staff._companions')
+                        @include('staff._members')
                     </div>
                 @empty
                     <p class="mt-2 text-sm text-slate-600">プレイ中のお客様はいません。</p>
@@ -166,7 +166,7 @@
                             <div class="min-w-0 flex-1">
                                 <span class="block truncate">
                                     <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span><span class="font-bold">番</span>
-                                    <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
+                                    <span class="ml-1 font-bold">グループ</span>
                                 </span>
                                 <span class="block text-sm text-slate-600">{{ $reservation->party_size }}名・{{ $reservation->created_at->format('H:i') }} 受付</span>
                             </div>
@@ -176,7 +176,7 @@
                                 <span class="block text-base font-bold tabular-nums text-slate-900" data-since="{{ $reservation->created_at->getTimestampMs() }}"></span>
                             </p>
 
-                            @include('staff._companions')
+                            @include('staff._members')
                         </li>
                     @empty
                         <li class="rounded-xl bg-slate-50 p-3 text-sm text-slate-500 ring-1 ring-slate-200">順番待ちのお客様はいません。</li>

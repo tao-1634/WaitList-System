@@ -14,7 +14,7 @@
     <div id="dashboard" class="mx-auto max-w-md space-y-5"
         data-status-url="{{ route('dashboard.status') }}"
         data-status="{{ $ticket?->status->value }}"
-        data-companions="{{ $companionsKey }}"
+        data-members="{{ $membersKey }}"
         data-interval="{{ config('ticket.poll_interval_seconds') }}">
 
         @if ($ticket)

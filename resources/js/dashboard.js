@@ -12,8 +12,8 @@ if (root) {
     const url = root.dataset.statusUrl;
     const interval = Number(root.dataset.interval) * 1000;
     const current = root.dataset.status; // ページを表示した時点のステータス（なければ空文字）
-    // ページを表示した時点の同行者の顔ぶれ。マイページにだけある（ランキングのページなどでは undefined）
-    const companions = root.dataset.companions;
+    // ページを表示した時点のグループの顔ぶれ。マイページにだけある（ランキングのページなどでは undefined）
+    const members = root.dataset.members;
     const waiting = document.getElementById('waiting-ahead');
 
     restoreAfterCompanionsChanged();
@@ -42,8 +42,8 @@ if (root) {
                 return;
             }
 
-            // 同行者が参加した・抜けたら、ページごと読み直して一覧を新しくする
-            if (companions !== undefined && (data.companions ?? '') !== companions) {
+            // 同行者が参加した・抜けた、代表者が変わった、などのときは、ページごと読み直す
+            if (members !== undefined && (data.members ?? '') !== members) {
                 rememberBeforeReload();
                 location.reload();
                 return;

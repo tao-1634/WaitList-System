@@ -107,43 +107,48 @@ class CompanionTest extends TestCase
         $this->service->join($companion, $reservation);
         $this->actingAs($companion);
 
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0, 'companions' => '']);
+        $this->get('/dashboard/status')->assertJson(['status' => 'reserved', 'waiting_ahead' => 0]);
 
         $this->service->callNext(GameType::Darts);
 
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'calling', 'waiting_ahead' => null, 'companions' => '']);
+        $this->get('/dashboard/status')->assertJson(['status' => 'calling', 'waiting_ahead' => null]);
         $this->get('/dashboard')->assertOk()->assertSee('お呼び出し済みです')->assertSee('data-deadline', false);
         $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
     }
 
-    public function test_同行者が参加したり抜けたりすると代表者の画面がそれに気づける(): void
+    public function test_グループの顔ぶれが変わるとマイページがそれに気づける(): void
     {
         $reservation = $this->ticket(3);
         $representative = $reservation->user;
-        $statusOf = fn (User $user) => $this->actingAs($user)->getJson('/dashboard/status')->assertOk()->json('companions');
+        $statusOf = fn (User $user) => $this->actingAs($user)->getJson('/dashboard/status')->assertOk()->json('members');
+
+        // 整理券に関わっていない人は空
+        $this->assertSame('', $statusOf(User::factory()->create()));
 
         // 画面を表示したときの値と、数秒おきに取りに来る値が同じなら、読み直さない
         $before = $statusOf($representative);
-        $this->assertSame('', $before);
-        $this->actingAs($representative)->get('/dashboard')->assertOk()->assertSee('data-companions=""', false);
+        $this->actingAs($representative)->get('/dashboard')->assertOk()->assertSee('data-members="'.$before.'"', false);
 
         // 1人目が参加すると、値が変わる（画面はこれを見て読み直す）
         $this->service->join($first = User::factory()->create(['nickname' => 'ひとりめ']), $reservation);
         $afterFirst = $statusOf($representative);
         $this->assertNotSame($before, $afterFirst);
         $this->actingAs($representative)->get('/dashboard')->assertOk()
-            ->assertSee('data-companions="'.$afterFirst.'"', false)
+            ->assertSee('data-members="'.$afterFirst.'"', false)
             ->assertSee('ひとりめ様');
-
-        // 同行者本人の画面では、顔ぶれは見ない（空のまま）
-        $this->assertSame('', $statusOf($first));
+        // 同行者の画面も、同じグループなので同じ値
+        $this->assertSame($afterFirst, $statusOf($first));
 
         // 1人抜けて、別の1人が入った（人数は同じ）ときも、気づける
         $this->service->leave($first);
-        $this->service->join(User::factory()->create(['nickname' => 'ふたりめ']), $reservation);
+        $this->service->join($second = User::factory()->create(['nickname' => 'ふたりめ']), $reservation);
         $afterSwap = $statusOf($representative);
         $this->assertNotSame($afterFirst, $afterSwap);
-        $this->assertNotSame('', $afterSwap);
+
+        // 代表者が先に退店して、同行者が新しい代表者になったときも、気づける
+        $this->service->checkOutMember($reservation, $representative);
+        $this->assertNotSame($afterSwap, $statusOf($second));
+        $this->assertSame('', $statusOf($representative));
     }
 
     // ---- 入店照合 ----
@@ -214,42 +219,94 @@ class CompanionTest extends TestCase
         }
     }
 
-    // ---- スタッフが同行者を外す（来ていない人・先に帰った人） ----
+    // ---- スタッフがメンバーを1人だけ退店にする（来ていない人・先に帰った人） ----
 
-    public function test_スタッフは店舗画面で来ていない同行者を組から外せる(): void
+    public function test_スタッフは店舗画面で来ていない同行者だけを退店にできる(): void
     {
         $reservation = $this->ticket(3);
-        $this->service->join($came = User::factory()->create(['nickname' => 'きたひと']), $reservation);
+        $this->service->join(User::factory()->create(['nickname' => 'きたひと']), $reservation);
         $this->service->join($absent = User::factory()->create(['nickname' => 'こないひと']), $reservation);
         $oldToken = $reservation->fresh()->invite_token;
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($reservation->user->qr_token);
 
         $this->actingAs(User::factory()->staff()->create());
-        $removeUrl = route('staff.companions.remove', [$reservation, $absent]);
+        $url = route('staff.members.checkout', [$reservation, $absent]);
 
-        // 店舗画面のカードに、同行者の名前と、1人ずつの「退店」ボタンが出る
+        // 店舗画面のカードは「グループ」と出て、メンバー全員に「退店」ボタンが出る（代表者には「代表」）
         $this->get('/staff/board')->assertOk()
-            ->assertSee('きたひと様')
-            ->assertSee('こないひと様')
-            ->assertSee($removeUrl, false);
+            ->assertSeeInOrder(['グループ', 'だいひょう様', '代表', 'きたひと様', 'こないひと様'])
+            ->assertSee(route('staff.members.checkout', [$reservation, $reservation->user]), false)
+            ->assertSee($url, false);
 
-        // プレイ中でも外せる
-        $this->delete($removeUrl)->assertRedirect(route('staff.index'))
-            ->assertSessionHas('status', "{$reservation->id}番の同行者 こないひと様を退店にしました（組から外しました）。");
+        // プレイ中でも、1人だけ退店にできる
+        $this->post($url)->assertRedirect(route('staff.index'))
+            ->assertSessionHas('status', "{$reservation->id}番の こないひと様を退店にしました（グループから外しました）。");
 
         $fresh = $reservation->fresh();
         $this->assertSame(['きたひと'], $fresh->companions->pluck('nickname')->all());
+        $this->assertSame('だいひょう', $fresh->user->nickname);       // 代表者はそのまま
         $this->assertSame(ReservationStatus::Entering, $fresh->status); // 組の整理券はそのまま
         $this->assertNotSame($oldToken, $fresh->invite_token);          // 同行者用QRは作り直す
         $this->get('/staff/board')->assertDontSee('こないひと様');
 
-        // 外された人は組と関係がなくなり、自分で整理券を受け取れる
+        // 退店にした人は組と関係がなくなり、自分で整理券を受け取れる
         $this->assertNull($absent->currentTicket());
         $this->assertSame(ReservationStatus::Reserved, $this->service->create($absent, GameType::Billiards, 1)->status);
     }
 
-    public function test_スタッフが外せるのは終わっていない組のその組の同行者だけ(): void
+    public function test_代表者だけを退店にするといちばん先に参加した同行者が代表者になる(): void
+    {
+        $reservation = $this->ticket(3);
+        $representative = $reservation->user;
+        $this->service->join($first = User::factory()->create(['nickname' => 'さきにきた']), $reservation);
+        $this->service->join($second = User::factory()->create(['nickname' => 'あとからきた']), $reservation);
+        $oldToken = $reservation->fresh()->invite_token;
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($first->qr_token);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->post(route('staff.members.checkout', [$reservation, $representative]))
+            ->assertRedirect(route('staff.index'))
+            ->assertSessionHas('status', "{$reservation->id}番の代表 だいひょう様を退店にしました。新しい代表は さきにきた様です。");
+
+        // 整理券（番号・状態）はそのまま、代表者だけが変わる
+        $fresh = $reservation->fresh();
+        $this->assertSame(ReservationStatus::Entering, $fresh->status);
+        $this->assertTrue($fresh->user->is($first));
+        $this->assertSame($first->id, $fresh->active_user_id);
+        $this->assertSame(['あとからきた'], $fresh->companions->pluck('nickname')->all());
+        $this->assertNotSame($oldToken, $fresh->invite_token);
+
+        // 新しい代表者のマイページには、代表者として整理券が出る。同行者は新しい代表者の組に残る
+        $this->assertTrue($first->activeReservation()->first()->is($reservation));
+        $this->assertTrue($second->currentTicket()->is($reservation));
+        $this->actingAs($second)->get('/dashboard')->assertOk()->assertSee('さきにきた様の組');
+
+        // 退店した元の代表者は組と関係がなくなり、自分で整理券を受け取れる
+        $this->assertNull($representative->currentTicket());
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($representative, GameType::Billiards, 1)->status);
+
+        // 新しい代表者の会員証QRでもう一度照合しても「すでに入店しています」（二重に入店しない）
+        $this->assertTicketError('すでに入店しています。', fn () => $this->service->checkIn($first->qr_token));
+    }
+
+    public function test_同行者がいないグループの代表者は1人だけ退店にできない(): void
+    {
+        $reservation = $this->ticket(1, nickname: 'ひとり');
+        $this->actingAs(User::factory()->staff()->create());
+
+        // ボタン自体を出さない（組全体の「退店」「不在」を使う）
+        $this->get('/staff/board')->assertOk()->assertSee('ひとり様')
+            ->assertDontSee(route('staff.members.checkout', [$reservation, $reservation->user]), false);
+
+        // 通信を直接送っても、断る
+        $this->post(route('staff.members.checkout', [$reservation, $reservation->user]))
+            ->assertSessionHasErrors(['ticket' => '同行者がいない組です。組全体の「退店」か「不在」を使ってください。']);
+        $this->assertTrue($reservation->fresh()->user->is($reservation->user));
+    }
+
+    public function test_スタッフが退店にできるのは終わっていない組のメンバーだけ(): void
     {
         $reservation = $this->ticket(3);
         $other = $this->ticket(2, nickname: 'べつのくみ');
@@ -257,31 +314,31 @@ class CompanionTest extends TestCase
         $this->service->join($otherCompanion = User::factory()->create(), $other);
         $this->actingAs(User::factory()->staff()->create());
 
-        // ほかの組の同行者
-        $this->delete(route('staff.companions.remove', [$reservation, $otherCompanion]))
+        // ほかの組の同行者・代表者
+        $this->post(route('staff.members.checkout', [$reservation, $otherCompanion]))
             ->assertSessionHasErrors(['ticket' => 'この組の同行者ではありません。']);
-        // 代表者本人は外せない（同行者ではない）
-        $this->delete(route('staff.companions.remove', [$reservation, $reservation->user]))
+        $this->post(route('staff.members.checkout', [$reservation, $other->user]))
             ->assertSessionHasErrors(['ticket' => 'この組の同行者ではありません。']);
 
         // 終わった整理券
         $this->service->cancel($reservation->user);
-        $this->delete(route('staff.companions.remove', [$reservation, $companion]))
+        $this->post(route('staff.members.checkout', [$reservation, $companion]))
             ->assertSessionHasErrors(['ticket' => '終わった整理券です。']);
         $this->assertTrue($reservation->fresh()->companions->contains($companion)); // 記録は残る
         $this->assertTrue($other->fresh()->companions->contains($otherCompanion));
     }
 
-    public function test_スタッフ以外は同行者を外す操作をできない(): void
+    public function test_スタッフ以外はメンバーを退店にする操作をできない(): void
     {
         $reservation = $this->ticket(2);
         $this->service->join($companion = User::factory()->create(), $reservation);
-        $url = route('staff.companions.remove', [$reservation, $companion]);
 
-        // 代表者本人でも、スタッフ用の操作は使えない（代表者はマイページの「外す」を使う）
-        $this->actingAs($reservation->user)->delete($url)->assertForbidden();
-        $this->actingAs($companion)->delete($url)->assertForbidden();
+        foreach ([$reservation->user, $companion] as $user) {
+            $this->actingAs($user)->post(route('staff.members.checkout', [$reservation, $companion]))->assertForbidden();
+            $this->actingAs($user)->post(route('staff.members.checkout', [$reservation, $reservation->user]))->assertForbidden();
+        }
         $this->assertTrue($reservation->fresh()->companions->contains($companion));
+        $this->assertTrue($reservation->fresh()->user->is($reservation->user));
     }
 
     public function test_参加できないときは理由が出て参加にならない(): void
