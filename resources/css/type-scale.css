@@ -1,0 +1,164 @@
+/*
+ * 文字の大きさの調整（festival-theme.css などのあとに読み込んで、上書きする）。
+ *
+ * もとのデザインは小さい文字（8〜11px）が多く、スマホで読みにくかった。
+ * いっぽうで、Tailwind で作った部品（呼び出しのお知らせ・ボタンなど）は大きく、全体の大きさがちぐはぐだった。
+ * 次の段階にそろえる（スマホで読める最小は 11px、本文は 13〜15px）。
+ *
+ *   小見出し（英字）  11px   … eyebrow、番号の上のラベル
+ *   補足              12〜13px … 説明文、ヒント
+ *   本文・ボタン      14〜15px
+ *   カードの見出し    20px
+ *   番号              48px
+ *
+ * 入力欄は 16px にする。iPhone の Safari は、16px より小さい入力欄を押すと、画面が勝手に拡大されるため。
+ * チームのCSSを直接書き換えず、このファイルにまとめているので、戻したいときはこのファイルを外せばよい。
+ */
+
+/* ---- 共通（ヘッダー・フッター） ---- */
+.brand-name {
+    font-size: 14px;
+}
+
+.brand-name span {
+    font-size: 11px;
+}
+
+.site-header .account-nav {
+    font-size: 13px;
+}
+
+.site-footer {
+    font-size: 11px;
+}
+
+.site-status,
+.site-errors {
+    font-size: 14px;
+}
+
+.eyebrow {
+    font-size: 11px;
+}
+
+/* ---- マイページ・ランキング・参加画面 ---- */
+.dashboard-heading h1 {
+    font-size: clamp(24px, 4vw, 30px);
+}
+
+.dashboard-heading > p:last-child {
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.dashboard-card-heading h2 {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.dashboard-card-heading > p:last-child {
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.queue-number-card {
+    padding: 14px 12px;
+}
+
+.queue-number-card > span:first-child {
+    font-size: 12px;
+}
+
+.queue-number-card strong {
+    font-size: 48px;
+    line-height: 1.15;
+}
+
+.ticket-game {
+    font-size: 14px;
+}
+
+.waiting-label {
+    font-size: 14px;
+}
+
+.waiting-count strong {
+    font-size: 32px;
+}
+
+.waiting-count p > span {
+    font-size: 14px;
+}
+
+.ticket-status-message {
+    font-size: 13px;
+}
+
+.primary-button,
+.secondary-button {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dashboard-member-code-label {
+    font-size: 11px;
+}
+
+.dashboard-member-code {
+    font-size: 16px;
+}
+
+/* ---- ログイン・アカウント作成 ---- */
+.auth-card .card-heading h1 {
+    font-size: 26px;
+}
+
+.card-heading > p:last-child {
+    font-size: 13px;
+}
+
+.auth-card label {
+    font-size: 13px;
+}
+
+.auth-card input {
+    font-size: 16px;
+}
+
+.input-hint {
+    font-size: 12px;
+}
+
+.switch-prompt {
+    font-size: 13px;
+}
+
+.card-footer {
+    font-size: 10px;
+}
+
+/* ---- 整理券を受け取る（ゲームと人数） ---- */
+.game-picker legend,
+.people-field > label {
+    font-size: 14px;
+}
+
+.game-number {
+    font-size: 11px;
+}
+
+.game-name {
+    font-size: 20px;
+}
+
+.game-description {
+    font-size: 11px;
+}
+
+.people-input-wrap > span {
+    font-size: 13px;
+}
+
+.people-field > p {
+    font-size: 12px;
+}

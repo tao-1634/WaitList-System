@@ -9,6 +9,8 @@
 @import './dashboard.css' layer(components);
 @import './tickets.css' layer(components);
 @import './staff.css' layer(components);
+/* 文字の大きさの調整。上のCSSより後に読み込んで、上書きする */
+@import './type-scale.css' layer(components);
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../**/*.blade.php';

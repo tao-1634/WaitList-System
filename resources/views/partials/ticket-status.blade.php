@@ -20,9 +20,9 @@
 
     @case(ReservationStatus::Calling)
         {{-- 呼び出されたことに気づいてもらえるように、赤で強く出す --}}
-        <div class="mt-4 rounded-xl bg-rose-600 px-4 py-4 text-white ring-2 ring-rose-700">
-            <p class="text-2xl font-black">お呼び出し済みです</p>
-            <p class="mt-1 text-3xl font-black tabular-nums"
+        <div class="mt-4 rounded-lg bg-rose-600 px-4 py-4 text-white ring-2 ring-rose-700">
+            <p class="text-xl font-black">お呼び出し済みです</p>
+            <p class="mt-1 text-2xl font-black tabular-nums"
                 data-deadline="{{ $ticket->callDeadline()->getTimestampMs() }}"></p>
             <p class="mt-1 text-sm font-bold">以内にお店までお越しください。</p>
         </div>
@@ -30,7 +30,7 @@
 
     @case(ReservationStatus::Arrived)
         {{-- 来店したが満台だったとき。30分の期限は止まっている。 --}}
-        <div class="mt-4 rounded-xl bg-sky-100 px-4 py-4 ring-2 ring-sky-400">
+        <div class="mt-4 rounded-lg bg-sky-100 px-4 py-4 ring-2 ring-sky-400">
             <p class="text-xl font-black text-sky-900">到着を確認しました</p>
             <p class="mt-1 text-sm font-bold text-sky-900">
                 ただいま満台です。台が空きしだい、スタッフが優先してご案内します。お店の近くでお待ちください。
@@ -42,6 +42,6 @@
         @break
 
     @case(ReservationStatus::Entering)
-        <p class="mt-4 rounded-xl bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
+        <p class="mt-4 rounded-lg bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
         @break
 @endswitch
