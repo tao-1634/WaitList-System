@@ -9,11 +9,12 @@
     組全体の「退店」（緑のボタン）とまちがえないように、こちらは白地に緑の枠のボタンにしている。
 --}}
 @if ($reservation->companions->isNotEmpty())
-    <div class="mt-3 w-full">
+    {{-- 上の組の情報と区切るために、線と余白を入れる --}}
+    <div class="mt-1 w-full border-t border-slate-200 pt-4">
         <p class="text-xs font-bold text-slate-500">同行者（来ていない・先に帰った人だけ「退店」）</p>
-        <ul class="mt-1.5 space-y-1.5">
+        <ul class="mt-2 space-y-2">
             @foreach ($reservation->companions as $companion)
-                <li class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 py-1.5 pl-3 pr-1.5 ring-1 ring-slate-200">
+                <li class="flex items-center justify-between gap-4 rounded-lg bg-slate-50 py-2 pl-4 pr-2 ring-1 ring-slate-200">
                     <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
                     {{-- @js は、JavaScript の文字列として安全な形に変換する（ニックネームに記号が入っていても壊れない） --}}
                     <form method="POST" action="{{ route('staff.companions.remove', [$reservation, $companion]) }}" class="shrink-0"
