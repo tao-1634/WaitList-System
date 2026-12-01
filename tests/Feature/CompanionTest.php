@@ -335,6 +335,31 @@ class CompanionTest extends TestCase
         $this->assertTrue($reservation->fresh()->companions->contains($companion));
     }
 
+    public function test_入店したあとは代表者が同行者を外せない(): void
+    {
+        $reservation = $this->ticket(3);
+        $this->service->join($companion = User::factory()->create(['nickname' => 'どうこう']), $reservation);
+        $removeUrl = route('companions.remove', $companion);
+
+        // 入店前は「外す」が出る
+        $this->actingAs($reservation->user)->get('/dashboard')->assertOk()->assertSee($removeUrl, false);
+
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+
+        // 入店したあとは「外す」を出さない。通信を直接送っても、サーバー側で断る
+        $this->get('/dashboard')->assertOk()->assertSee('どうこう様')->assertDontSee($removeUrl, false);
+        $this->delete($removeUrl)->assertSessionHasErrors([
+            'ticket' => '入店したあとは、同行者を外せません。途中で帰る方がいるときは、スタッフにお声がけください。',
+        ]);
+        $this->assertTrue($reservation->fresh()->companions->contains($companion));
+
+        // スタッフの「退店」なら外せる
+        $this->actingAs(User::factory()->staff()->create());
+        $this->post(route('staff.members.checkout', [$reservation, $companion]))->assertSessionHasNoErrors();
+        $this->assertFalse($reservation->fresh()->companions->contains($companion));
+    }
+
     public function test_途中退店があった整理券には同行者を追加できない(): void
     {
         $reservation = $this->ticket(4);

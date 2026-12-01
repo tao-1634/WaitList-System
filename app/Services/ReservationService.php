@@ -370,6 +370,12 @@ class ReservationService
                 ->lockForUpdate()
                 ->first();
 
+            // 入店したあと（プレイ中）は、代表者は外せない（同行者が自分で抜けられないのと同じ）。
+            // 途中で帰る人がいるときは、スタッフが店舗画面の「退店」で外す（checkOutMember）。
+            if ($reservation?->status === ReservationStatus::Entering) {
+                throw new TicketException('入店したあとは、同行者を外せません。途中で帰る方がいるときは、スタッフにお声がけください。');
+            }
+
             return $this->detachCompanion($reservation, $companion);
         });
     }

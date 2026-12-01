@@ -131,7 +131,11 @@
                         @forelse ($reservation->companions as $companion)
                             <li class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
                                 <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
-                                {{-- 知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる --}}
+                                {{--
+                                    知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる。
+                                    入店したあと（プレイ中）は外せない（サーバー側の ReservationService::removeCompanion でも同じ判定）
+                                --}}
+                                @if ($reservation->status !== ReservationStatus::Entering)
                                 <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
                                     {{--
                                         @js は、JavaScript の文字列として安全な形に変換する。
@@ -143,6 +147,7 @@
                                     @method('DELETE')
                                     <button type="submit" class="text-sm font-bold text-rose-700 underline">外す</button>
                                 </form>
+                                @endif
                             </li>
                         @empty
                             <li class="text-sm text-slate-500">まだいません。</li>
