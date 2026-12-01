@@ -6,6 +6,7 @@ use App\Enums\GameType;
 use App\Exceptions\TicketException;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
+use App\Models\User;
 use App\Services\ReservationService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -67,6 +68,18 @@ class QueueController extends Controller
             $this->reservations->markAbsent($reservation);
 
             return "{$reservation->id}番を不在にしました。";
+        });
+    }
+
+    /**
+     * 同行者を組から外す（来ていない人・先に帰った人がいるとき）。
+     */
+    public function removeCompanion(Reservation $reservation, User $companion): RedirectResponse
+    {
+        return $this->run(function () use ($reservation, $companion) {
+            $this->reservations->removeCompanionByStaff($reservation, $companion);
+
+            return "{$reservation->id}番の同行者 {$companion->nickname}様を、組から外しました。";
         });
     }
 

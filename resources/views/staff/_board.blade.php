@@ -36,7 +36,8 @@
 
                 @forelse ($lane['calling'] as $reservation)
                     <div class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200">
-                        <p class="min-w-0">
+                        {{-- 同行者の一覧（フォームを含む）を中に入れるので、<p> ではなく <div> にしている --}}
+                        <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
                             <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
@@ -44,7 +45,8 @@
                                 {{ $reservation->called_at->format('H:i') }} 呼び出し・
                                 <span class="font-bold tabular-nums text-slate-900" data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></span>で自動取り消し
                             </span>
-                        </p>
+                            @include('staff._companions')
+                        </div>
                         <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
                             onsubmit="return confirm('{{ $reservation->id }}番を不在にします。よろしいですか？');">
                             @csrf
@@ -86,6 +88,7 @@
                                     <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->arrived_at->getTimestampMs() }}"></span>
                                 </span>
                             </p>
+                            @include('staff._companions')
                             <div class="mt-2 flex gap-2">
                                 {{-- 上から「空いている台の数」だけ押せる --}}
                                 <form method="POST" action="{{ route('staff.enter', $reservation) }}" class="flex-1">
@@ -110,7 +113,7 @@
 
                 @forelse ($lane['playing'] as $reservation)
                     <div class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
-                        <p>
+                        <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
                             <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
@@ -118,7 +121,8 @@
                                 {{ $reservation->checked_in_at->format('H:i') }} 入店・経過
                                 <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->checked_in_at->getTimestampMs() }}"></span>
                             </span>
-                        </p>
+                            @include('staff._companions')
+                        </div>
                         <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
                             onsubmit="return confirm('{{ $reservation->id }}番を退店にします。よろしいですか？');">
                             @csrf
@@ -159,13 +163,14 @@
                                 @endif
                             </span>
 
-                            <p class="min-w-0 flex-1">
+                            <div class="min-w-0 flex-1">
                                 <span class="block truncate">
                                     <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span><span class="font-bold">番</span>
                                     <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
                                 </span>
                                 <span class="block text-sm text-slate-600">{{ $reservation->party_size }}名・{{ $reservation->created_at->format('H:i') }} 受付</span>
-                            </p>
+                                @include('staff._companions')
+                            </div>
 
                             <p class="shrink-0 text-right text-xs text-slate-600">
                                 待ち時間

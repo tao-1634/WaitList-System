@@ -360,20 +360,54 @@ class ReservationService
                 ->lockForUpdate()
                 ->first();
 
-            if ($reservation === null || ! $reservation->companions()->whereKey($companion->getKey())->exists()) {
-                throw new TicketException('この組の同行者ではありません。');
+            return $this->detachCompanion($reservation, $companion);
+        });
+    }
+
+    /**
+     * スタッフが、同行者を組から外す（来ていない人がいるとき、先に帰った人がいるときなど）。
+     * 終わっていない整理券なら、どの状態でも外せる（プレイ中も）。
+     * 外された人は、この組と関係がなくなる（スコア入力の候補から消え、自分で整理券を受け取れるようになる）。
+     */
+    public function removeCompanionByStaff(Reservation $reservation, User $companion): Reservation
+    {
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($reservation, $companion) {
+            // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す
+            $fresh = Reservation::query()
+                ->whereNotNull('active_user_id')
+                ->lockForUpdate()
+                ->find($reservation->getKey());
+
+            if ($fresh === null) {
+                throw new TicketException('終わった整理券です。');
             }
 
-            $reservation->companions()->detach($companion);
-
-            // 同行者用QRコードの中身を作り直す。
-            // 外された人が古いQRコード（URL）を持っていても、もう参加し直せないようにするため。
-            // すでに参加している同行者は、そのまま残る。代表者のマイページには、新しいQRコードが出る。
-            $reservation->invite_token = Str::random(40);
-            $reservation->save();
-
-            return $reservation;
+            return $this->detachCompanion($fresh, $companion);
         });
+    }
+
+    /**
+     * 同行者を外す処理の本体（代表者が外すときと、スタッフが外すときで共通）。
+     * 呼び出し元で、整理券をロックしてから呼ぶ。
+     */
+    private function detachCompanion(?Reservation $reservation, User $companion): Reservation
+    {
+        if ($reservation === null || ! $reservation->companions()->whereKey($companion->getKey())->exists()) {
+            throw new TicketException('この組の同行者ではありません。');
+        }
+
+        $reservation->companions()->detach($companion);
+
+        // 同行者用QRコードの中身を作り直す。
+        // 外された人が古いQRコード（URL）を持っていても、もう参加し直せないようにするため。
+        // すでに参加している同行者は、そのまま残る。代表者のマイページには、新しいQRコードが出る
+        // （あとから来た人は、その新しいQRコードで参加し直せる）。
+        $reservation->invite_token = Str::random(40);
+        $reservation->save();
+
+        return $reservation;
     }
 
     /**
@@ -398,7 +432,7 @@ class ReservationService
         $this->expireOverdueCalls();
 
         $active = Reservation::query()
-            ->with('user:id,nickname')
+            ->with(['user:id,nickname', 'companions:id,nickname'])
             ->whereNotNull('active_user_id')
             ->orderBy('id')
             ->get()

@@ -60,6 +60,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::post('/reservations/{reservation}/enter', [QueueController::class, 'enter'])->name('enter');
     Route::post('/reservations/{reservation}/checkout', [QueueController::class, 'checkOut'])->name('checkout');
     Route::post('/reservations/{reservation}/absent', [QueueController::class, 'absent'])->name('absent');
+    Route::delete('/reservations/{reservation}/companions/{companion}', [QueueController::class, 'removeCompanion'])->name('companions.remove');
 
     Route::get('/scan', [ScanController::class, 'show'])->name('scan');
     Route::post('/checkin', [ScanController::class, 'store'])->name('checkin');
