@@ -17,10 +17,10 @@
         data-status="{{ $ticket?->status->value }}"
         data-members="{{ $membersKey }}"
         data-interval="{{ config('ticket.poll_interval_seconds') }}"
-        aria-labelledby="dashboard-title">
+        aria-label="マイページ">
 
         <div class="dashboard-heading">
-            <h1 id="dashboard-title">マイページ</h1>
+            {{-- 見出しの「マイページ」は、上のメニューと重なるので出さない（ページの名前はタブのタイトルに出る） --}}
             <p>{{ $user->nickname }} さんの整理券です。</p>
         </div>
 
