@@ -6,7 +6,7 @@
     @include('staff._nav')
 
     <div id="scanner" class="mx-auto max-w-md space-y-5">
-        <h1 class="text-2xl font-bold">入店照合</h1>
+        @include('staff._heading', ['eyebrow' => 'CHECK-IN', 'title' => '入店照合'])
 
         <section class="card space-y-3">
             <button type="button" id="camera-toggle" class="btn btn-primary w-full">カメラで読み取る</button>

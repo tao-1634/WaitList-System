@@ -5,7 +5,7 @@
 @section('content')
     @include('staff._nav')
 
-    <h1 class="mb-5 text-2xl font-bold">集計</h1>
+    @include('staff._heading', ['eyebrow' => 'SUMMARY', 'title' => '集計'])
 
     <div class="space-y-5">
         {{-- ---- ダーツのランキング（全員） ---- --}}
@@ -26,7 +26,7 @@
             @if ($ranking->isEmpty())
                 <p class="mt-3 text-sm text-slate-500">まだ記録がありません。</p>
             @else
-                <div class="mt-3 overflow-x-auto">
+                <div class="relative mt-3 overflow-x-auto">
                     <table class="w-full min-w-[40rem] text-left text-sm">
                         <thead class="border-b border-slate-300 text-xs text-slate-500">
                             <tr>
@@ -69,7 +69,7 @@
             @if ($visits->isEmpty())
                 <p class="mt-3 text-sm text-slate-500">まだ整理券が発行されていません。</p>
             @else
-                <div class="mt-3 overflow-x-auto">
+                <div class="relative mt-3 overflow-x-auto">
                     <table class="w-full min-w-[36rem] text-left text-sm">
                         <thead class="border-b border-slate-300 text-xs text-slate-500">
                             <tr>

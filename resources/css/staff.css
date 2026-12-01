@@ -18,3 +18,38 @@
 .ft-staff dialog {
   border: 0;
 }
+
+/* スタッフ用の画面の見出し（staff/_heading.blade.php）。参加者側の .dashboard-heading と同じ雰囲気で、左寄せ */
+.staff-heading {
+  margin: 4px 0 22px;
+}
+
+.staff-heading .eyebrow {
+  margin-bottom: 8px;
+}
+
+.staff-heading h1 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 700;
+}
+
+.staff-heading > p:last-child:not(.eyebrow) {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* スタッフメニュー。参加者側のメニュー（マイページ／ランキング）と同じ形 */
+.ft-staff nav[aria-label="スタッフメニュー"] {
+  margin-bottom: 18px;
+}
+
+/*
+ * 本文の領域（.ft-main）は、縦に並べる flex の中の1つ。flex の中の部品は、初期設定では
+ * 「中身の最小の幅」より狭くならないので、横に長い表（記録の一覧など）があると、ページ全体が横にはみ出す。
+ * 最小の幅を 0 にして、表だけがカードの中で横にスクロールするようにする。
+ */
+.ft-main {
+  min-width: 0;
+}

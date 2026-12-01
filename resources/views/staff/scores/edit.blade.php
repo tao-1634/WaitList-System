@@ -6,10 +6,11 @@
     @include('staff._nav')
 
     <div class="mx-auto max-w-md">
-        <h1 class="mb-1 text-2xl font-bold">スコアの修正</h1>
-        <p class="mb-5 text-sm text-slate-600">
-            No.{{ $score->id }}・{{ $score->user->nickname }}様・{{ $score->created_at->format('n/j H:i') }} の記録
-        </p>
+        @include('staff._heading', [
+            'eyebrow' => 'EDIT SCORE',
+            'title' => 'スコアの修正',
+            'description' => "No.{$score->id}・{$score->user->nickname}様・{$score->created_at->format('n/j H:i')} の記録",
+        ])
 
         <form method="POST" action="{{ route('staff.scores.update', $score) }}" class="card space-y-5">
             @csrf

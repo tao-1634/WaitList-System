@@ -5,7 +5,7 @@
 @section('content')
     @include('staff._nav')
 
-    <h1 class="mb-5 text-2xl font-bold">ダーツのスコア入力</h1>
+    @include('staff._heading', ['eyebrow' => 'DARTS SCORE', 'title' => 'ダーツのスコア入力'])
 
     <div class="space-y-5">
         {{-- ---- 入力フォーム ---- --}}
@@ -109,7 +109,12 @@
             @if ($scores->isEmpty())
                 <p class="mt-3 text-sm text-slate-500">まだ記録がありません。</p>
             @else
-                <div class="mt-3 overflow-x-auto">
+                {{--
+                    横に長い表は、この枠の中だけで横にスクロールさせる。
+                    relative は、表の中の見えない文字（sr-only。位置を絶対指定している）が枠の外にはみ出して、
+                    ページ全体を横にスクロールさせてしまうのを防ぐため。
+                --}}
+                <div class="relative mt-3 overflow-x-auto">
                     <table class="w-full min-w-[36rem] text-left text-sm">
                         <thead class="border-b border-slate-300 text-xs text-slate-500">
                             <tr>

@@ -22,12 +22,23 @@
 
     /* 既存のBladeが使っている indigo を、5.1 のメインカラー（緑）に置き換える */
     --color-indigo-50: #eef4ef;
+    --color-indigo-100: #dde9e0;
     --color-indigo-200: #c3d5c8;
+    --color-indigo-300: #9eb4a2;
     --color-indigo-400: #70917c;
+    --color-indigo-500: #4f8064;
     --color-indigo-600: #376b52;
     --color-indigo-700: #28523d;
     --color-indigo-800: #203f30;
     --color-indigo-900: #183024;
+
+    /*
+     * 角の丸み。チームのデザインはカードが8px、ボタンや入力欄が4〜5pxなので、
+     * Tailwind の大きな丸み（rounded-xl＝12px、rounded-2xl＝16px）も8pxにそろえる。
+     * （ポップアップの rounded-3xl は、画面の上に浮かぶ部品なので変えない）
+     */
+    --radius-xl: 0.5rem;
+    --radius-2xl: 0.5rem;
 }
 
 /* よく使う部品。クラス名をBladeに何度も並べなくて済むように、ここでまとめている。 */
