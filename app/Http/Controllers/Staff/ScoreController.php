@@ -11,6 +11,7 @@ use App\Models\DartScore;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\RankingService;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -223,7 +224,7 @@ class ScoreController extends Controller
      * それぞれに、今回の来店（入店してから）で記録した回数と、最後に記録した時刻をつける。
      * ほかのスタッフがもう記録したかどうかを、選ぶ前に確かめられるようにするため。
      *
-     * @return Collection<int, array{id: int, nickname: string, playing: bool, recorded: int, last_recorded_at: ?\Carbon\CarbonInterface, recent: bool}>
+     * @return Collection<int, array{id: int, nickname: string, playing: bool, recorded: int, last_recorded_at: ?CarbonInterface, recent: bool}>
      */
     private function candidates(): Collection
     {
