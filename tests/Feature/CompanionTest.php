@@ -460,6 +460,19 @@ class CompanionTest extends TestCase
         $this->assertSame(0, $reservation->companions()->count());
     }
 
+    public function test_同行者を外す確認ダイアログはニックネームに記号があっても壊れない(): void
+    {
+        // 登録画面では記号を使えないが、ルールが変わっても JavaScript に入り込めないことを確かめる
+        $reservation = $this->ticket(3);
+        $this->service->join(User::factory()->create(['nickname' => "x');alert(1);//"]), $reservation);
+
+        $html = $this->actingAs($reservation->user)->get('/dashboard')->assertOk()->getContent();
+
+        // ' がそのまま（または &#039; として）JavaScript の文字列を閉じる形で出ていない
+        $this->assertStringNotContainsString("confirm('x');alert(1)", html_entity_decode($html, ENT_QUOTES));
+        $this->assertStringContainsString('onsubmit="return confirm(', $html);
+    }
+
     public function test_外された人は古い同行者用_q_rで参加し直せない(): void
     {
         $reservation = $this->ticket(3);

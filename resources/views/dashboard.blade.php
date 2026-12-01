@@ -106,7 +106,12 @@
                                 <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
                                 {{-- 知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる --}}
                                 <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
-                                    onsubmit="return confirm('{{ $companion->nickname }}様を、同行者から外します。同行者用QRコードは新しいものに変わります。よろしいですか？');">
+                                    {{--
+                                        @js は、JavaScript の文字列として安全な形に変換する。
+                                        {{ }} はHTML用のエスケープなので、ここ（onsubmit の中の JavaScript）では足りない
+                                        （ブラウザが &#039; を ' に戻してから JavaScript を動かすため）。
+                                    --}}
+                                    onsubmit="return confirm(@js("{$companion->nickname}様を、同行者から外します。同行者用QRコードは新しいものに変わります。よろしいですか？"));">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="text-sm font-bold text-rose-700 underline">外す</button>
