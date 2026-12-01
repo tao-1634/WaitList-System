@@ -107,13 +107,43 @@ class CompanionTest extends TestCase
         $this->service->join($companion, $reservation);
         $this->actingAs($companion);
 
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0, 'companions' => '']);
 
         $this->service->callNext(GameType::Darts);
 
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'calling', 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'calling', 'waiting_ahead' => null, 'companions' => '']);
         $this->get('/dashboard')->assertOk()->assertSee('お呼び出し済みです')->assertSee('data-deadline', false);
         $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
+    }
+
+    public function test_同行者が参加したり抜けたりすると代表者の画面がそれに気づける(): void
+    {
+        $reservation = $this->ticket(3);
+        $representative = $reservation->user;
+        $statusOf = fn (User $user) => $this->actingAs($user)->getJson('/dashboard/status')->assertOk()->json('companions');
+
+        // 画面を表示したときの値と、数秒おきに取りに来る値が同じなら、読み直さない
+        $before = $statusOf($representative);
+        $this->assertSame('', $before);
+        $this->actingAs($representative)->get('/dashboard')->assertOk()->assertSee('data-companions=""', false);
+
+        // 1人目が参加すると、値が変わる（画面はこれを見て読み直す）
+        $this->service->join($first = User::factory()->create(['nickname' => 'ひとりめ']), $reservation);
+        $afterFirst = $statusOf($representative);
+        $this->assertNotSame($before, $afterFirst);
+        $this->actingAs($representative)->get('/dashboard')->assertOk()
+            ->assertSee('data-companions="'.$afterFirst.'"', false)
+            ->assertSee('ひとりめ様');
+
+        // 同行者本人の画面では、顔ぶれは見ない（空のまま）
+        $this->assertSame('', $statusOf($first));
+
+        // 1人抜けて、別の1人が入った（人数は同じ）ときも、気づける
+        $this->service->leave($first);
+        $this->service->join(User::factory()->create(['nickname' => 'ふたりめ']), $reservation);
+        $afterSwap = $statusOf($representative);
+        $this->assertNotSame($afterFirst, $afterSwap);
+        $this->assertNotSame('', $afterSwap);
     }
 
     public function test_参加できないときは理由が出て参加にならない(): void

@@ -14,6 +14,7 @@
     <div id="dashboard" class="mx-auto max-w-md space-y-5"
         data-status-url="{{ route('dashboard.status') }}"
         data-status="{{ $ticket?->status->value }}"
+        data-companions="{{ $companionsKey }}"
         data-interval="{{ config('ticket.poll_interval_seconds') }}">
 
         @if ($ticket)
@@ -58,7 +59,8 @@
 
             {{-- ---- 同行者の登録（代表者で、2名以上の組のときだけ） ---- --}}
             @if ($reservation && $reservation->companionLimit() > 0)
-                <section class="card">
+                {{-- id は dashboard.js で使う（同行者が参加したら、自動で読み直してこの場所を目立たせる） --}}
+                <section id="companions" class="card scroll-mt-4">
                     <h2 class="text-xl font-bold">同行者の登録</h2>
                     <p class="mt-1 text-sm text-slate-600">
                         同じ組の方も登録すると、呼び出しが同行者の方のスマホにも表示されます。ダーツのスコアも記録しやすくなります。
@@ -70,7 +72,7 @@
                             いつも出しておくと、すぐ上の会員証QRとまちがえやすいため。
                             <details> は、HTMLに標準で用意されている「開く・閉じる」の部品（JavaScriptは使わない）。
                         --}}
-                        <details class="group mt-4">
+                        <details id="invite-details" class="group mt-4">
                             <summary class="btn btn-primary w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                                 <span class="group-open:hidden">同行者用QRコードを表示する</span>
                                 <span class="hidden group-open:inline">同行者用QRコードを閉じる</span>

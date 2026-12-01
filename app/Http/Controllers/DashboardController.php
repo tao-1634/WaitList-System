@@ -9,6 +9,7 @@ use App\Services\ReceptionHours;
 use App\Services\ReservationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -46,6 +47,7 @@ class DashboardController extends Controller
             // 整理券に関わっていないときに、直前の結果（退店・キャンセル・不在）を見せる
             'last' => $ticket ? null : $user->reservations()->latest('id')->first(),
             'qrSvg' => $qr->svg($user),
+            'companionsKey' => $this->companionsKey($own),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
         ]);
@@ -58,13 +60,37 @@ class DashboardController extends Controller
     {
         $reservations->expireOverdueCalls();
 
+        $user = $request->user();
+        $own = $user->activeReservation()->first();
         // 同行者は、組の整理券の状態を見る（呼び出されたら、同行者のスマホにも出る）
-        $ticket = $request->user()->currentTicket();
+        $ticket = $own ?? $user->activeGroup()->first();
 
         return response()->json([
             'status' => $ticket?->status->value,
             'waiting_ahead' => $this->waitingAhead($ticket, $reservations),
+            // 代表者の画面で、同行者が参加した・抜けたことに気づくため
+            'companions' => $this->companionsKey($own),
         ]);
+    }
+
+    /**
+     * 同行者の顔ぶれを表す文字列（代表者のときだけ。それ以外は空文字）。
+     * 画面を表示したときの値と、数秒おきに取りに来た値が違えば、同行者が変わったとわかる。
+     *
+     * 中間テーブルの行のID（参加するたびに新しい番号になり、使い回されない）を並べている。
+     * 人数だけだと「1人抜けて、別の1人が入った」ときに気づけないため。
+     */
+    private function companionsKey(?Reservation $own): string
+    {
+        if (! $own) {
+            return '';
+        }
+
+        return DB::table('reservation_companions')
+            ->where('reservation_id', $own->id)
+            ->orderBy('id')
+            ->pluck('id')
+            ->implode(',');
     }
 
     private function waitingAhead(?Reservation $reservation, ReservationService $reservations): ?int

@@ -290,10 +290,10 @@ class HttpTest extends TestCase
     {
         $this->actingAs($user = User::factory()->create());
 
-        $this->get('/dashboard/status')->assertOk()->assertExactJson(['status' => null, 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertOk()->assertExactJson(['status' => null, 'waiting_ahead' => null, 'companions' => '']);
 
         $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 3])->assertRedirect(route('dashboard'));
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'reserved', 'waiting_ahead' => 0, 'companions' => '']);
 
         // 2枚目は取れない
         $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
@@ -438,7 +438,7 @@ class HttpTest extends TestCase
 
         // 本人の画面は「到着を確認しました」になり、30分のカウントダウンは出ない
         $this->actingAs($late);
-        $this->get('/dashboard/status')->assertExactJson(['status' => 'arrived', 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertExactJson(['status' => 'arrived', 'waiting_ahead' => null, 'companions' => '']);
         $this->get('/dashboard')->assertOk()
             ->assertSee('到着を確認しました')
             ->assertDontSee('お呼び出し済みです')
