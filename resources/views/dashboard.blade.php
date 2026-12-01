@@ -20,7 +20,6 @@
         aria-labelledby="dashboard-title">
 
         <div class="dashboard-heading">
-            <p class="eyebrow">MY DASHBOARD <span>／</span> 2-4B</p>
             <h1 id="dashboard-title">マイページ</h1>
             <p>{{ $user->nickname }} さんの整理券です。</p>
         </div>

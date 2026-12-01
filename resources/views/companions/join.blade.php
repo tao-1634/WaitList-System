@@ -9,7 +9,6 @@
 @section('content')
     <section class="dashboard-content max-w-xl" aria-labelledby="join-title">
         <div class="dashboard-heading">
-            <p class="eyebrow">JOIN THE PARTY <span>／</span> 2-4B</p>
             <h1 id="join-title">同行者として参加</h1>
             <p>代表の方の整理券に、同じ組のメンバーとして参加します。</p>
         </div>
