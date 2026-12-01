@@ -283,6 +283,11 @@ class ReservationService
             return 'すでにこの組の同行者として参加しています。';
         }
 
+        // 途中退店があった組には、あとから人を足せない（抜けた人の代わりに、別の人を入れて遊べないように）
+        if ($reservation->member_checked_out_at !== null) {
+            return 'この組は途中退店があったため、同行者を追加できません。';
+        }
+
         if ($user->activeReservation()->exists()) {
             return 'ご自身の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。';
         }
@@ -391,7 +396,10 @@ class ReservationService
             }
 
             if ($fresh->user_id !== $member->getKey()) {
-                return $this->detachCompanion($fresh, $member)->load('user');
+                $this->detachCompanion($fresh, $member);
+                $this->markMemberCheckedOut($fresh);
+
+                return $fresh->load('user');
             }
 
             // 代表者のとき。いちばん先に参加した同行者に引き継ぐ
@@ -406,10 +414,20 @@ class ReservationService
             $fresh->applyStatus($fresh->status); // active_user_id（1人1枚のための列）も新しい代表者にする
             // 同行者用QRコードは、新しい代表者のマイページに出る。古いQRコードは使えなくする
             $fresh->invite_token = Str::random(40);
-            $fresh->save();
+            $this->markMemberCheckedOut($fresh);
 
             return $fresh;
         });
+    }
+
+    /**
+     * 途中退店があったことを記録する（最初の1回の日時を残す）。
+     * これ以降、この整理券には同行者を追加できない（joinBlockedReason を参照）。
+     */
+    private function markMemberCheckedOut(Reservation $reservation): void
+    {
+        $reservation->member_checked_out_at ??= now();
+        $reservation->save();
     }
 
     /**

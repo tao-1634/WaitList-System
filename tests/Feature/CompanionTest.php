@@ -291,6 +291,67 @@ class CompanionTest extends TestCase
         $this->assertTicketError('すでに入店しています。', fn () => $this->service->checkIn($first->qr_token));
     }
 
+    public function test_途中退店があった整理券には同行者を追加できない(): void
+    {
+        $reservation = $this->ticket(4);
+        $this->service->join(User::factory()->create(['nickname' => 'のこるひと']), $reservation);
+        $this->service->join($leaving = User::factory()->create(['nickname' => 'かえるひと']), $reservation);
+        $this->assertNull($reservation->fresh()->member_checked_out_at);
+
+        // スタッフが1人だけ途中退店にする
+        $this->actingAs(User::factory()->staff()->create());
+        $this->post(route('staff.members.checkout', [$reservation, $leaving]))->assertRedirect(route('staff.index'));
+        $fresh = $reservation->fresh();
+        $this->assertNotNull($fresh->member_checked_out_at);
+
+        // 代表者のマイページには、同行者用QRコードを出さず、理由を出す（まだ人数に空きがあっても）
+        $this->actingAs($reservation->user)->get('/dashboard')->assertOk()
+            ->assertSee('途中退店があったため、同行者は追加できません。')
+            ->assertDontSee('同行者用QRコードを表示する')
+            ->assertDontSee(route('companions.show', $fresh->invite_token), false);
+
+        // 新しい同行者用QRコードのURLを知っていても、参加画面で断る。通信を直接送っても参加にならない
+        $this->actingAs($newcomer = User::factory()->create());
+        $this->get(route('companions.show', $fresh->invite_token))->assertOk()
+            ->assertSee('この組は途中退店があったため、同行者を追加できません。')
+            ->assertDontSee('同行者として参加する</button>', false);
+        $this->post(route('companions.store', $fresh->invite_token))->assertSessionHasErrors('ticket');
+        // 途中退店にした本人も、戻れない
+        $this->assertTicketError('この組は途中退店があったため、同行者を追加できません。', fn () => $this->service->join($leaving, $fresh));
+        $this->assertSame(['のこるひと'], $fresh->companions()->pluck('nickname')->all());
+        $this->assertNull($newcomer->currentTicket());
+    }
+
+    public function test_代表者を途中退店にしたときも同行者を追加できなくなる(): void
+    {
+        $reservation = $this->ticket(4);
+        $this->service->join($successor = User::factory()->create(['nickname' => 'つぎのだいひょう']), $reservation);
+
+        $this->service->checkOutMember($reservation, $reservation->user);
+
+        $fresh = $reservation->fresh();
+        $this->assertNotNull($fresh->member_checked_out_at);
+        // 新しい代表者のマイページにも、同行者用QRコードは出ない
+        $this->actingAs($successor)->get('/dashboard')->assertOk()
+            ->assertSee('途中退店があったため、同行者は追加できません。')
+            ->assertDontSee('同行者用QRコードを表示する');
+        $this->assertTicketError('この組は途中退店があったため、同行者を追加できません。',
+            fn () => $this->service->join(User::factory()->create(), $fresh));
+    }
+
+    public function test_代表者が自分で同行者を外しただけなら同行者を追加できる(): void
+    {
+        // 途中退店はスタッフの操作だけ。参加をまちがえた人を代表者が外すのは、途中退店ではない
+        $reservation = $this->ticket(3);
+        $this->service->join($wrong = User::factory()->create(), $reservation);
+        $this->service->removeCompanion($reservation->user, $wrong);
+
+        $fresh = $reservation->fresh();
+        $this->assertNull($fresh->member_checked_out_at);
+        $this->service->join($right = User::factory()->create(), $fresh);
+        $this->assertTrue($fresh->companions()->whereKey($right->id)->exists());
+    }
+
     public function test_同行者がいないグループの代表者は1人だけ退店にできない(): void
     {
         $reservation = $this->ticket(1, nickname: 'ひとり');

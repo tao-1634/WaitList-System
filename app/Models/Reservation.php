@@ -28,6 +28,7 @@ class Reservation extends Model
             'arrived_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'checked_out_at' => 'datetime',
+            'member_checked_out_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
     }

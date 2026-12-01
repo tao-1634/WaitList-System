@@ -34,7 +34,10 @@ class DashboardController extends Controller
         $ticket = $own ?? $group;
 
         // 同行者用QRコード。代表者で、まだ同行者の枠が残っているときだけ出す
-        $canInvite = $own && $own->companions->count() < $own->companionLimit();
+        // 途中退店があった組は、同行者を追加できない（ReservationService::joinBlockedReason と同じ判定）
+        $canInvite = $own
+            && $own->member_checked_out_at === null
+            && $own->companions->count() < $own->companionLimit();
 
         return view('dashboard', [
             'user' => $user,

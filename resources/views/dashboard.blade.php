@@ -114,7 +114,12 @@
                             </div>
                         </details>
                     @else
-                        <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
+                        @if ($reservation->member_checked_out_at)
+                            {{-- スタッフが組の1人を途中退店にしたあと。同行者用QRコードは出さない --}}
+                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">途中退店があったため、同行者は追加できません。</p>
+                        @else
+                            <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
+                        @endif
                     @endif
 
                     <h3 class="mt-5 text-sm font-bold text-slate-700">
