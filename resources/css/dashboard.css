@@ -1,0 +1,336 @@
+.dashboard-shell {
+  display: flex;
+  width: min(1120px, calc(100% - 64px));
+  min-height: 100vh;
+  min-height: 100svh;
+  flex-direction: column;
+  margin: 0 auto;
+}
+
+.dashboard-header {
+  flex: 0 0 92px;
+}
+
+.dashboard-content {
+  width: min(100%, 880px);
+  margin: 36px auto 64px;
+}
+
+.dashboard-heading {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.dashboard-heading .eyebrow {
+  margin-bottom: 12px;
+}
+
+.dashboard-heading .eyebrow span {
+  color: #b7beb8;
+}
+
+.dashboard-heading h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 34px);
+  letter-spacing: .06em;
+}
+
+.dashboard-heading > p:last-child {
+  margin: 11px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dashboard-message {
+  min-height: 0;
+  margin: 0;
+  color: #a33d32;
+  font-size: 12px;
+  text-align: center;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, .8fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.dashboard-grid[hidden] {
+  display: none;
+}
+
+.dashboard-card {
+  min-width: 0;
+  padding: 29px 30px;
+  border: 1px solid rgba(32, 43, 38, .05);
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 22px 65px rgba(37, 49, 41, .07);
+}
+
+.dashboard-card-heading .eyebrow {
+  margin-bottom: 9px;
+}
+
+.dashboard-card-heading h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: .04em;
+}
+
+.dashboard-card-heading > p:last-child {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.queue-number-card {
+  display: flex;
+  min-height: 123px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-top: 21px;
+  border: 1px dashed #b5c5b5;
+  border-radius: 5px;
+  background: #f7f8f4;
+}
+
+.queue-number-card > span:first-child {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .12em;
+}
+
+.queue-number-card strong {
+  margin-top: 6px;
+  color: var(--green);
+  font-size: 34px;
+  letter-spacing: .13em;
+}
+
+.ticket-game {
+  margin-top: 4px;
+  color: #59685d;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.waiting-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+  padding: 0 2px 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+.waiting-label {
+  color: #59685d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.waiting-count p {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: 0;
+}
+
+.waiting-count strong {
+  color: var(--green);
+  font-size: 28px;
+}
+
+.waiting-count p > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.callout-card {
+  margin-top: 18px;
+  padding: 18px 18px 14px;
+  border: 1px solid #e7d4b8;
+  border-radius: 5px;
+  background: #fbf7ef;
+  text-align: center;
+}
+
+.callout-card .eyebrow {
+  margin-bottom: 7px;
+  color: #9a6f37;
+}
+
+.callout-card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.countdown-message {
+  margin: 9px 0 0;
+  color: #6b573c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.countdown-clock {
+  margin: 4px 0 0;
+  color: #9a6f37;
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .08em;
+}
+
+.ticket-status-message {
+  min-height: 18px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.dashboard-action {
+  margin: 12px 0 0;
+  text-decoration: none;
+}
+
+.dashboard-action[hidden] {
+  display: none;
+}
+
+.member-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.member-card .dashboard-card-heading {
+  align-self: stretch;
+}
+
+.dashboard-qr-frame {
+  display: inline-grid;
+  min-width: 184px;
+  min-height: 184px;
+  place-items: center;
+  margin-top: 22px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+}
+
+#dashboard-qr canvas,
+#dashboard-qr img {
+  display: block;
+}
+
+.dashboard-member-code-label {
+  margin: 13px 0 3px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .12em;
+}
+
+.dashboard-member-code {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.dashboard-empty {
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 38px 28px;
+  border: 1px solid rgba(32, 43, 38, .05);
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 22px 65px rgba(37, 49, 41, .07);
+  text-align: center;
+}
+
+.dashboard-empty .empty-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 15px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1f3ee;
+  color: #77877a;
+  font-size: 19px;
+}
+
+.dashboard-empty h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dashboard-empty p {
+  margin: 9px 0 20px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.dashboard-empty .primary-button {
+  text-decoration: none;
+}
+
+.dashboard-footer {
+  margin-top: auto;
+}
+
+@media (max-width: 700px) {
+  .dashboard-shell {
+    width: calc(100% - 32px);
+  }
+
+  .dashboard-header {
+    flex-basis: 76px;
+  }
+
+  .dashboard-content {
+    margin: 27px auto 43px;
+  }
+
+  .dashboard-heading {
+    margin-bottom: 19px;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .dashboard-card {
+    padding: 24px 22px;
+  }
+
+  /* スマホでは、HTMLに書いた順に並べる（整理券 → 会員証QR → 同行者）。
+     呼ばれたときに、会員証QRをすぐ見せられるようにするため */
+}
+
+@media (max-width: 360px) {
+  .dashboard-shell {
+    width: calc(100% - 24px);
+  }
+
+  .dashboard-card {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+
+  .brand-name {
+    font-size: 11px;
+  }
+
+  .brand-name span {
+    font-size: 9px;
+  }
+}

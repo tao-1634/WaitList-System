@@ -1,0 +1,20 @@
+/* 店舗管理画面（/staff 以下）だけの調整。
+   色・フォント・カードの雰囲気は festival-theme.css と揃えて、
+   待機列や集計表などの業務画面は Tailwind で組んだレイアウトのまま使う。 */
+
+.ft-staff h1 {
+  letter-spacing: .06em;
+}
+
+.ft-staff .card {
+  border-radius: 8px;
+}
+
+/* 店舗画面は表が多いので、横にはみ出すものはカードの中でスクロールさせる */
+.ft-staff table {
+  max-width: 100%;
+}
+
+.ft-staff dialog {
+  border: 0;
+}

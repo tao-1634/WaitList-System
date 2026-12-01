@@ -7,28 +7,47 @@
 @endphp
 
 @section('content')
-    <div class="mx-auto max-w-md">
-        @include('partials.guest-nav')
-    </div>
-
-    <div id="dashboard" class="mx-auto max-w-md space-y-5"
+    {{--
+        デザインはチーム（5.1 担当）の festival-theme.css / dashboard.css。
+        id="dashboard" と data-* は resources/js/dashboard.js が使う（数秒おきに状態を確認し、変わったら読み直す）。
+        並び順（HTMLの順）は、スマホで上から見る順。パソコンでは2列になる（左：整理券・同行者、右：会員証QR）。
+    --}}
+    <section id="dashboard" class="dashboard-content"
         data-status-url="{{ route('dashboard.status') }}"
         data-status="{{ $ticket?->status->value }}"
         data-members="{{ $membersKey }}"
-        data-interval="{{ config('ticket.poll_interval_seconds') }}">
+        data-interval="{{ config('ticket.poll_interval_seconds') }}"
+        aria-labelledby="dashboard-title">
+
+        <div class="dashboard-heading">
+            <p class="eyebrow">MY DASHBOARD <span>／</span> 2-4B</p>
+            <h1 id="dashboard-title">マイページ</h1>
+            <p>{{ $user->nickname }} さんの整理券です。</p>
+        </div>
+
+        @include('partials.guest-nav')
+
+        <div class="dashboard-grid">
 
         @if ($ticket)
             {{-- ---- 整理券（いちばん大事なので、いちばん上に出す）。同行者には、組の整理券を出す ---- --}}
-            <section class="card text-center">
-                @if ($group)
-                    <p class="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800">同行者として参加中</p>
-                    <p class="mt-2 text-sm font-bold text-slate-700">{{ $group->user->nickname }}様の組</p>
-                @endif
-                <p class="text-sm font-bold text-slate-500">
-                    {{ $ticket->game_type->label() }}・{{ $ticket->party_size }}名
-                </p>
-                <p class="mt-1 text-sm text-slate-500">整理番号</p>
-                <p class="text-7xl font-black tabular-nums tracking-tight">{{ $ticket->id }}</p>
+            <section class="dashboard-card queue-card" aria-labelledby="ticket-status-title">
+                <div class="dashboard-card-heading">
+                    <p class="eyebrow">YOUR PLACE IN LINE</p>
+                    <h2 id="ticket-status-title">現在の整理券</h2>
+                    @if ($group)
+                        <p>
+                            <span class="mr-1 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-800">同行者として参加中</span>
+                            <span class="font-bold text-slate-700">{{ $group->user->nickname }}様の組</span>
+                        </p>
+                    @endif
+                </div>
+
+                <div class="queue-number-card">
+                    <span>整理番号</span>
+                    <strong class="tabular-nums">{{ $ticket->id }}</strong>
+                    <span class="ticket-game">{{ $ticket->game_type->label() }}・{{ $ticket->party_size }}名</span>
+                </div>
 
                 @include('partials.ticket-status', ['isCompanion' => (bool) $group])
 
@@ -42,7 +61,7 @@
                         </form>
                     @endif
                 @else
-                    <p class="mt-4 text-xs text-slate-500">入店のときは、あなたの会員証QRでも、代表の{{ $group->user->nickname }}様の会員証QRでも照合できます。</p>
+                    <p class="ticket-status-message">入店のときは、あなたの会員証QRでも、代表の{{ $group->user->nickname }}様の会員証QRでも照合できます。</p>
                     {{-- まちがえて参加したときに抜けられる。プレイ中は抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
                     @if ($group->status !== ReservationStatus::Entering)
                         <form method="POST" action="{{ route('companions.leave') }}" class="mt-4"
@@ -60,11 +79,12 @@
             {{-- ---- 同行者の登録（代表者で、2名以上の組のときだけ） ---- --}}
             @if ($reservation && $reservation->companionLimit() > 0)
                 {{-- id は dashboard.js で使う（同行者が参加したら、自動で読み直してこの場所を目立たせる） --}}
-                <section id="companions" class="card scroll-mt-4">
-                    <h2 class="text-xl font-bold">同行者の登録</h2>
-                    <p class="mt-1 text-sm text-slate-600">
-                        同じ組の方も登録すると、呼び出しが同行者の方のスマホにも表示されます。ダーツのスコアも記録しやすくなります。
-                    </p>
+                <section id="companions" class="dashboard-card companions-card scroll-mt-4" aria-labelledby="companions-title">
+                    <div class="dashboard-card-heading">
+                        <p class="eyebrow">PARTY MEMBERS</p>
+                        <h2 id="companions-title">同行者の登録</h2>
+                        <p>同じ組の方も登録すると、呼び出しが同行者の方のスマホにも表示されます。ダーツのスコアも記録しやすくなります。</p>
+                    </div>
 
                     @if ($inviteQrSvg)
                         {{--
@@ -125,45 +145,49 @@
             @endif
         @else
             {{-- ---- 整理券を持っていないとき（代表者でも同行者でもない） ---- --}}
-            {{-- 前回の整理券の結果（不在で取り消された、など）。気づいてもらえるように、いちばん上に出す --}}
-            @if ($last)
-                <section class="card">
-                    <p class="text-sm text-slate-500">前回の整理券（{{ $last->id }}番・{{ $last->game_type->label() }}）</p>
-                    <p class="mt-1 text-lg font-bold">
-                        @switch($last->status)
-                            @case(ReservationStatus::Leaving)
-                                ご利用ありがとうございました。
-                                @break
-                            @case(ReservationStatus::Absence)
-                                お呼び出しから{{ config('ticket.call_timeout_minutes') }}分が過ぎたため、取り消されました。
-                                @break
-                            @default
-                                取り消しました。
-                        @endswitch
-                    </p>
-                </section>
-            @endif
-
-            {{-- 会員証QR。入店やスコアの記録で見せるので、整理券のボタンより上に出す --}}
+            {{-- 会員証QR。入店やスコアの記録で見せるので、整理券のボタンより上（パソコンでは左）に出す --}}
             @include('partials.member-qr')
 
             {{--
                 整理券は、ここでは発行しない。ボタンを押すと、ゲームと人数を選ぶ画面に移る（2段階）。
                 まちがえて押しても、次の画面の「戻る」で引き返せる。
             --}}
-            <section class="card">
-                <h2 class="text-xl font-bold">整理券</h2>
-                <p class="mt-1 text-sm text-slate-600">ダーツ・ビリヤードの順番待ちをするときは、代表の方1人が受け取ってください。</p>
+            <section class="dashboard-card queue-card" aria-labelledby="reserve-title">
+                <div class="dashboard-card-heading">
+                    <p class="eyebrow">TICKET RESERVATION</p>
+                    <h2 id="reserve-title">整理券</h2>
+                    <p>ダーツ・ビリヤードの順番待ちをするときは、代表の方1人が受け取ってください。</p>
+                </div>
+
+                {{-- 前回の整理券の結果（不在で取り消された、など） --}}
+                @if ($last)
+                    <div class="queue-number-card px-4 text-center">
+                        <span>前回の整理券（{{ $last->id }}番・{{ $last->game_type->label() }}）</span>
+                        <span class="mt-2 text-sm font-bold">
+                            @switch($last->status)
+                                @case(ReservationStatus::Leaving)
+                                    ご利用ありがとうございました。
+                                    @break
+                                @case(ReservationStatus::Absence)
+                                    お呼び出しから{{ config('ticket.call_timeout_minutes') }}分が過ぎたため、取り消されました。
+                                    @break
+                                @default
+                                    取り消しました。
+                            @endswitch
+                        </span>
+                    </div>
+                @endif
 
                 @if ($isOpen)
-                    <a href="{{ route('reservations.create') }}" class="btn btn-primary mt-4 w-full">整理券を受け取る</a>
+                    <a href="{{ route('reservations.create') }}" class="primary-button dashboard-action">整理券を受け取る <span aria-hidden="true">→</span></a>
                 @else
-                    <p class="mt-4 font-bold text-rose-700">ただいま受付時間外です。</p>
+                    <p class="ticket-status-message font-bold text-rose-700">ただいま受付時間外です。</p>
                     @if ($receptionLabels)
-                        <p class="mt-2 text-sm text-slate-600">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
+                        <p class="ticket-status-message">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
                     @endif
                 @endif
             </section>
         @endif
-    </div>
+        </div>
+    </section>
 @endsection

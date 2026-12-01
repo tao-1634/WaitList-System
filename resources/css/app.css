@@ -1,22 +1,41 @@
 @import 'tailwindcss';
 
+/*
+ * 5.1 担当（参加者側）のデザインを取り込んだCSS。
+ * layer(components) に入れて、Tailwind の「ユーティリティ」（bg-rose-600 など）の方が
+ * 強くなるようにしている。こうしないと、このCSSが Tailwind の指定を上書きしてしまう。
+ */
+@import './festival-theme.css' layer(components);
+@import './dashboard.css' layer(components);
+@import './tickets.css' layer(components);
+@import './staff.css' layer(components);
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic UI', Meiryo,
+    --font-sans: 'DM Sans', 'Noto Sans JP', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', Meiryo,
         ui-sans-serif, system-ui, sans-serif;
+
+    /* 既存のBladeが使っている indigo を、5.1 のメインカラー（緑）に置き換える */
+    --color-indigo-50: #eef4ef;
+    --color-indigo-200: #c3d5c8;
+    --color-indigo-400: #70917c;
+    --color-indigo-600: #376b52;
+    --color-indigo-700: #28523d;
+    --color-indigo-800: #203f30;
+    --color-indigo-900: #183024;
 }
 
 /* よく使う部品。クラス名をBladeに何度も並べなくて済むように、ここでまとめている。 */
 @layer components {
     .card {
-        @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200;
+        @apply rounded-lg bg-white p-5 shadow-[0_22px_65px_rgba(37,49,41,0.07)] ring-1 ring-black/5;
     }
 
     .btn {
-        @apply inline-flex min-h-12 items-center justify-center rounded-xl px-5 text-base font-bold transition
+        @apply inline-flex min-h-12 items-center justify-center rounded px-5 text-base font-bold transition
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
             disabled:cursor-not-allowed disabled:opacity-40;
     }
@@ -42,7 +61,7 @@
     }
 
     .field-input {
-        @apply block min-h-12 w-full rounded-xl border-0 bg-white px-4 text-base text-slate-900 ring-1 ring-slate-300
+        @apply block min-h-12 w-full rounded border-0 bg-white px-4 text-base text-slate-900 ring-1 ring-slate-300
             focus:ring-2 focus:ring-indigo-600 focus:outline-none;
     }
 }

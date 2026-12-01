@@ -10,12 +10,12 @@
 
 @switch($ticket->status)
     @case(ReservationStatus::Reserved)
-        <p class="mt-4 text-lg font-bold">
-            待ち組数
-            <span id="waiting-ahead" class="mx-1 text-4xl font-black tabular-nums text-indigo-700">{{ $waitingAhead }}</span>
-            組
-        </p>
-        <p class="mt-1 text-sm text-slate-500">順番が来たら、この画面でお知らせします。</p>
+        {{-- id="waiting-ahead" は resources/js/dashboard.js が数秒おきに書き換える --}}
+        <div class="waiting-count">
+            <span class="waiting-label">あなたの前の待ち組数</span>
+            <p><strong id="waiting-ahead" class="tabular-nums">{{ $waitingAhead }}</strong><span>組</span></p>
+        </div>
+        <p class="ticket-status-message">順番が来たら、この画面でお知らせします。</p>
         @break
 
     @case(ReservationStatus::Calling)

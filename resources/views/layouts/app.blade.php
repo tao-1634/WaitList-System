@@ -7,44 +7,59 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- サーバーの現在時刻（ミリ秒）。カウントダウンのずれ補正に使う --}}
     <meta name="server-now" content="{{ now()->getTimestampMs() }}">
+    <meta name="theme-color" content="#f5f4ef">
     <title>@yield('title', '整理券') | ダーツ＆ビリヤード</title>
+    {{-- 5.1 担当のデザインと同じフォント（DM Sans / Noto Sans JP）。読み込めなくても代わりのフォントで表示される --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    {{--
+        フォントのCSSは、読み込み終わりを待たずに画面を出す（media="print" → 読み込み後に "all"）。
+        会場のWi-Fiが混んで外部サイトが遅くても、ページの表示が止まらないようにするため。
+        読み込めないときは、端末に入っている日本語フォントで表示される。
+    --}}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap"></noscript>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
-    <header class="bg-indigo-700 text-white">
-        <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-            <a href="{{ route('home') }}" class="text-base font-bold whitespace-nowrap">ダーツ＆ビリヤード</a>
+<body @class(['ft-body', 'ft-staff' => request()->routeIs('staff.*')])>
+    <div class="page-shell">
+        <header class="site-header">
+            <a class="brand" href="{{ route('home') }}" aria-label="ダーツ・ビリヤード整理券システム">
+                <span class="brand-mark" aria-hidden="true">祭</span>
+                <span class="brand-name">2-4B<span>ダーツ・ビリヤード整理券システム</span></span>
+            </a>
 
             @auth
-                <div class="flex min-w-0 items-center gap-3 text-sm">
-                    <span class="max-w-32 truncate">{{ auth()->user()->nickname }}</span>
+                <div class="account-nav">
+                    <span>{{ auth()->user()->nickname }}</span>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
-                        <button type="submit" class="rounded-lg px-3 py-2 whitespace-nowrap ring-1 ring-white/50 hover:bg-white/10">ログアウト</button>
+                        <button type="submit" class="text-button">ログアウト</button>
                     </form>
                 </div>
             @endauth
-        </div>
-    </header>
+        </header>
 
-    <main class="mx-auto max-w-5xl px-4 py-6">
-        @if (session('status'))
-            <p role="status" class="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 ring-1 ring-emerald-200">
-                {{ session('status') }}
-            </p>
-        @endif
+        <main class="ft-main">
+            @if (session('status'))
+                <p role="status" class="site-status">{{ session('status') }}</p>
+            @endif
 
-        @if ($errors->any())
-            <div role="alert" class="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 ring-1 ring-rose-200">
-                <ul class="space-y-1">
+            @if ($errors->any())
+                <div role="alert" class="site-errors">
                     @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
+                        <p>{{ $error }}</p>
                     @endforeach
-                </ul>
-            </div>
-        @endif
+                </div>
+            @endif
 
-        @yield('content')
-    </main>
+            @yield('content')
+        </main>
+
+        <footer class="site-footer">
+            <span>学園祭 整理券システム</span>
+            <span>MAKE THE MOST OF YOUR DAY.</span>
+        </footer>
+    </div>
 </body>
 </html>
