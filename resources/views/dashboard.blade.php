@@ -113,7 +113,10 @@
                             </div>
                         </details>
                     @else
-                        @if ($reservation->member_checked_out_at)
+                        @if ($reservation->status === ReservationStatus::Entering)
+                            {{-- 入店したあと。同行者用QRコードは出さない --}}
+                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">入店したため、同行者は追加できません。</p>
+                        @elseif ($reservation->member_checked_out_at)
                             {{-- スタッフが組の1人を途中退店にしたあと。同行者用QRコードは出さない --}}
                             <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">途中退店があったため、同行者は追加できません。</p>
                         @else

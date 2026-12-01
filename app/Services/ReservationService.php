@@ -283,6 +283,11 @@ class ReservationService
             return 'すでにこの組の同行者として参加しています。';
         }
 
+        // 入店したあと（プレイ中）は、人を足せない。同行者の登録は、入店する前に済ませてもらう
+        if ($reservation->status === ReservationStatus::Entering) {
+            return 'この組はすでに入店しているため、同行者を追加できません。同行者の登録は、入店する前に済ませてください。';
+        }
+
         // 途中退店があった組には、あとから人を足せない（抜けた人の代わりに、別の人を入れて遊べないように）
         if ($reservation->member_checked_out_at !== null) {
             return 'この組は途中退店があったため、同行者を追加できません。';

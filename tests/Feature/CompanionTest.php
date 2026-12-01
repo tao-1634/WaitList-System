@@ -291,6 +291,50 @@ class CompanionTest extends TestCase
         $this->assertTicketError('すでに入店しています。', fn () => $this->service->checkIn($first->qr_token));
     }
 
+    public function test_入店したあとは同行者を追加できない(): void
+    {
+        $reservation = $this->ticket(4);
+        $this->service->join(User::factory()->create(), $reservation);
+        $this->service->callNext(GameType::Darts);
+
+        // 呼び出し中（まだ入店前）なら、追加できる
+        $this->service->join(User::factory()->create(), $reservation->fresh());
+
+        $this->service->checkIn($reservation->user->qr_token);
+        $fresh = $reservation->fresh();
+        $this->assertSame(ReservationStatus::Entering, $fresh->status);
+
+        // 代表者のマイページには、同行者用QRコードを出さず、理由を出す（まだ人数に空きがあっても）
+        $this->actingAs($reservation->user)->get('/dashboard')->assertOk()
+            ->assertSee('入店したため、同行者は追加できません。')
+            ->assertDontSee('同行者用QRコードを表示する')
+            ->assertDontSee(route('companions.show', $fresh->invite_token), false);
+
+        // QRコードのURLを知っていても、参加画面で断る。通信を直接送っても参加にならない
+        $this->actingAs($late = User::factory()->create());
+        $this->get(route('companions.show', $fresh->invite_token))->assertOk()
+            ->assertSee('この組はすでに入店しているため、同行者を追加できません。')
+            ->assertDontSee('同行者として参加する</button>', false);
+        $this->post(route('companions.store', $fresh->invite_token))->assertSessionHasErrors('ticket');
+        $this->assertSame(2, $fresh->companions()->count());
+        $this->assertNull($late->currentTicket());
+    }
+
+    public function test_到着済みで台を待っているあいだは同行者を追加できる(): void
+    {
+        // 満台で「到着済み」のあいだは、まだ入店していないので追加できる
+        config(['ticket.tables.darts' => 1]);
+        $reservation = $this->ticket(3);
+        $other = $this->ticket(1, nickname: 'さきにはいるひと');
+        $this->service->callNext(GameType::Darts); // この組を呼ぶ
+        $this->service->callNext(GameType::Darts); // 次の組も呼ぶ（台は空いている）
+        $this->service->checkIn($other->user->qr_token); // 次の組が先に来て、台が埋まる
+        $this->assertSame(ReservationStatus::Arrived, $this->service->checkIn($reservation->user->qr_token)->status);
+
+        $this->service->join($companion = User::factory()->create(), $reservation->fresh());
+        $this->assertTrue($reservation->fresh()->companions->contains($companion));
+    }
+
     public function test_途中退店があった整理券には同行者を追加できない(): void
     {
         $reservation = $this->ticket(4);
