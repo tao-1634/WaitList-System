@@ -35,8 +35,8 @@
                 <h3 class="text-sm font-bold text-amber-900">呼び出し中（来店を待っています）</h3>
 
                 @forelse ($lane['calling'] as $reservation)
-                    <div class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200">
-                        {{-- 同行者の一覧（フォームを含む）を中に入れるので、<p> ではなく <div> にしている --}}
+                    {{-- flex-wrap：同行者の一覧（w-full）だけを、次の行に横幅いっぱいで出す --}}
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200">
                         <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
@@ -45,13 +45,13 @@
                                 {{ $reservation->called_at->format('H:i') }} 呼び出し・
                                 <span class="font-bold tabular-nums text-slate-900" data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></span>で自動取り消し
                             </span>
-                            @include('staff._companions')
                         </div>
                         <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
                             onsubmit="return confirm('{{ $reservation->id }}番を不在にします。よろしいですか？');">
                             @csrf
                             <button type="submit" class="btn btn-danger">不在</button>
                         </form>
+                        @include('staff._companions')
                     </div>
                 @empty
                     <p class="mt-2 text-sm text-slate-600">呼び出し中のお客様はいません。</p>
@@ -112,7 +112,7 @@
                 <p class="mt-1 text-xs text-slate-600">プレイが終わったら「退店」を押してください。台が空いて、次のお客様を呼び出せます。</p>
 
                 @forelse ($lane['playing'] as $reservation)
-                    <div class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
                         <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
@@ -121,13 +121,13 @@
                                 {{ $reservation->checked_in_at->format('H:i') }} 入店・経過
                                 <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->checked_in_at->getTimestampMs() }}"></span>
                             </span>
-                            @include('staff._companions')
                         </div>
                         <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
-                            onsubmit="return confirm('{{ $reservation->id }}番を退店にします。よろしいですか？');">
+                            onsubmit="return confirm('{{ $reservation->id }}番を退店にします（組の全員）。よろしいですか？');">
                             @csrf
                             <button type="submit" class="btn btn-checkout">退店</button>
                         </form>
+                        @include('staff._companions')
                     </div>
                 @empty
                     <p class="mt-2 text-sm text-slate-600">プレイ中のお客様はいません。</p>
@@ -144,7 +144,7 @@
                 <ol class="space-y-2">
                     @forelse ($lane['waiting'] as $reservation)
                         <li @class([
-                            'flex items-center gap-3 rounded-xl p-3 ring-1',
+                            'flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1',
                             // 先頭（次に呼び出される組）だけ色を変える
                             'bg-indigo-50 ring-2 ring-indigo-400' => $loop->first,
                             'bg-white ring-slate-200' => ! $loop->first,
@@ -169,13 +169,14 @@
                                     <span class="ml-1 font-bold">{{ $reservation->user->nickname }}様</span>
                                 </span>
                                 <span class="block text-sm text-slate-600">{{ $reservation->party_size }}名・{{ $reservation->created_at->format('H:i') }} 受付</span>
-                                @include('staff._companions')
                             </div>
 
                             <p class="shrink-0 text-right text-xs text-slate-600">
                                 待ち時間
                                 <span class="block text-base font-bold tabular-nums text-slate-900" data-since="{{ $reservation->created_at->getTimestampMs() }}"></span>
                             </p>
+
+                            @include('staff._companions')
                         </li>
                     @empty
                         <li class="rounded-xl bg-slate-50 p-3 text-sm text-slate-500 ring-1 ring-slate-200">順番待ちのお客様はいません。</li>

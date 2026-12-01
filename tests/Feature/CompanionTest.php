@@ -228,7 +228,7 @@ class CompanionTest extends TestCase
         $this->actingAs(User::factory()->staff()->create());
         $removeUrl = route('staff.companions.remove', [$reservation, $absent]);
 
-        // 店舗画面のカードに、同行者の名前と「外す」が出る
+        // 店舗画面のカードに、同行者の名前と、1人ずつの「退店」ボタンが出る
         $this->get('/staff/board')->assertOk()
             ->assertSee('きたひと様')
             ->assertSee('こないひと様')
@@ -236,7 +236,7 @@ class CompanionTest extends TestCase
 
         // プレイ中でも外せる
         $this->delete($removeUrl)->assertRedirect(route('staff.index'))
-            ->assertSessionHas('status', "{$reservation->id}番の同行者 こないひと様を、組から外しました。");
+            ->assertSessionHas('status', "{$reservation->id}番の同行者 こないひと様を退店にしました（組から外しました）。");
 
         $fresh = $reservation->fresh();
         $this->assertSame(['きたひと'], $fresh->companions->pluck('nickname')->all());

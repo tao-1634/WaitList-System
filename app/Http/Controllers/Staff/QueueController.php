@@ -72,14 +72,14 @@ class QueueController extends Controller
     }
 
     /**
-     * 同行者を組から外す（来ていない人・先に帰った人がいるとき）。
+     * 同行者を1人だけ退店にする（＝組から外す）。来ていない人・先に帰った人がいるとき。
      */
     public function removeCompanion(Reservation $reservation, User $companion): RedirectResponse
     {
         return $this->run(function () use ($reservation, $companion) {
             $this->reservations->removeCompanionByStaff($reservation, $companion);
 
-            return "{$reservation->id}番の同行者 {$companion->nickname}様を、組から外しました。";
+            return "{$reservation->id}番の同行者 {$companion->nickname}様を退店にしました（組から外しました）。";
         });
     }
 
