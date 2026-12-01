@@ -63,6 +63,8 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::post('/reservations/{reservation}/members/{member}/checkout', [QueueController::class, 'checkOutMember'])->name('members.checkout');
 
     Route::get('/scan', [ScanController::class, 'show'])->name('scan');
+    // スキャンのためだけの画面（カメラを画面いっぱいに出す。ヘッダーやメニューは出さない）
+    Route::get('/scan/full', [ScanController::class, 'full'])->name('scan.full');
     Route::post('/checkin', [ScanController::class, 'store'])->name('checkin');
 
     // ダーツのスコア入力

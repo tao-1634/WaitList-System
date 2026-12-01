@@ -280,6 +280,7 @@ class HttpTest extends TestCase
         $this->get('/staff')->assertForbidden();
         $this->get('/staff/board')->assertForbidden();
         $this->get('/staff/scan')->assertForbidden();
+        $this->get('/staff/scan/full')->assertForbidden();
         $this->post('/staff/call/darts')->assertForbidden();
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertForbidden();
 
@@ -318,7 +319,15 @@ class HttpTest extends TestCase
         // 入店照合の画面には、結果を出すポップアップと、カメラの切り替えボタンがある
         $this->get('/staff/scan')->assertOk()
             ->assertSee('id="scan-dialog"', false)
-            ->assertSee('id="camera-switch"', false);
+            ->assertSee('id="camera-switch"', false)
+            ->assertSee(route('staff.scan.full'), false);
+        // スキャン専用の画面：開いたらすぐカメラを起動する目印（data-fullscreen）と、同じポップアップ・入力欄がある。
+        // ヘッダーやメニューは出さない
+        $this->get('/staff/scan/full')->assertOk()
+            ->assertSee('data-fullscreen', false)
+            ->assertSee('id="scan-dialog"', false)
+            ->assertSee('action="'.route('staff.checkin').'"', false)
+            ->assertDontSee('aria-label="スタッフメニュー"', false);
 
         // 呼び出す前に読み取るとエラー
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])

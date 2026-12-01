@@ -5,6 +5,10 @@
 // 2と3は同じ入力欄を使う。
 //
 // 照合の結果は、画面の中央にポップアップ（<dialog>）で出す。
+//
+// 画面は2つある（どちらもこのファイルが動かす）。
+//   /staff/scan      … ふつうの入店照合の画面。カメラはボタンを押したときに起動する
+//   /staff/scan/full … スキャンのためだけの画面（data-fullscreen）。カメラを画面いっぱいに出し、開いたらすぐ起動する
 
 import { createQrCamera, switchLabel } from './qr-camera';
 
@@ -18,6 +22,10 @@ if (root) {
     const switchButton = document.getElementById('camera-switch');
     const cameraNote = document.getElementById('camera-note');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    // スキャン専用の画面か
+    const fullscreen = 'fullscreen' in root.dataset;
+    const cameraGuide = document.getElementById('camera-guide');
+    const cameraStart = document.getElementById('camera-start');
 
     const dialog = document.getElementById('scan-dialog');
     const dialogIcon = document.getElementById('scan-dialog-icon');
@@ -77,7 +85,8 @@ if (root) {
         clearTimeout(closeTimer);
         // ここから数秒は、同じQRを読んでも無視する
         ignoreUntil = Date.now() + SAME_CODE_IGNORE[lastState];
-        input.focus();
+        // スキャン専用の画面では、入力欄に移らない（タブレットの画面キーボードが出て、カメラの映像が隠れるため）
+        if (!fullscreen) input.focus();
     });
 
     async function checkIn(code) {
@@ -140,8 +149,16 @@ if (root) {
     const camera = createQrCamera({ video, onCode: checkIn, isBusy: () => busy || dialog.open });
 
     function showCameraState() {
-        cameraButton.textContent = camera.active ? 'カメラを止める' : 'カメラで読み取る';
-        cameraNote.textContent = camera.active ? '会員証QRをカメラにかざしてください。' : '';
+        if (fullscreen) {
+            // スキャン専用の画面：止めるボタンはない（画面を離れると止まる）。止まっているときだけ「起動する」を出す
+            cameraStart.classList.toggle('hidden', camera.active);
+            cameraGuide.classList.toggle('hidden', !camera.active);
+            cameraGuide.classList.toggle('grid', camera.active);
+            cameraNote.textContent = camera.active ? '会員証QRを、枠の中にかざしてください' : '';
+        } else {
+            cameraButton.textContent = camera.active ? 'カメラを止める' : 'カメラで読み取る';
+            cameraNote.textContent = camera.active ? '会員証QRをカメラにかざしてください。' : '';
+        }
         switchButton.textContent = switchLabel(camera.facing);
         switchButton.classList.toggle('hidden', !camera.active);
     }
@@ -166,7 +183,7 @@ if (root) {
     function stopCamera() {
         camera.stop();
         showCameraState();
-        input.focus();
+        if (!fullscreen) input.focus();
     }
 
     cameraButton.addEventListener('click', () => (camera.active ? stopCamera() : startCamera()));
@@ -180,4 +197,8 @@ if (root) {
             cameraNote.textContent = cameraError;
         }
     });
+
+    // スキャン専用の画面は、開いたらすぐカメラを起動する
+    // （初めて開いたときは、ブラウザがカメラの許可を聞く。許可されなければ「カメラを起動する」ボタンを出す）
+    if (fullscreen) startCamera();
 }

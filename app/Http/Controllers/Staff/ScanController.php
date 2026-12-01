@@ -23,6 +23,15 @@ class ScanController extends Controller
     }
 
     /**
+     * スキャンのためだけの画面。カメラの映像を画面いっぱいに出し、開いたらすぐカメラを起動する。
+     * 照合の処理（store）と結果のポップアップは、ふつうの入店照合の画面と同じ。
+     */
+    public function full(): View
+    {
+        return view('staff.scan-full');
+    }
+
+    /**
      * 読み取った文字列（会員証QR、または手入力の整理番号）を照合する。
      * 画面を切り替えずに結果を出したいので、JSONで返す。
      * result は、entered（入店した）か waiting（満台なので、到着だけ記録した）。
