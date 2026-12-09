@@ -52,6 +52,12 @@
   font-weight: 700;
 }
 
+.brand-mark img {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+
 .brand-name {
   font-size: 13px;
   font-weight: 700;

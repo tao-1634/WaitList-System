@@ -26,7 +26,8 @@
     <div class="page-shell">
         <header class="site-header">
             <a class="brand" href="{{ route('home') }}" aria-label="ダーツ・ビリヤード整理券システム">
-                <span class="brand-mark" aria-hidden="true">祭</span>
+                {{-- サイトのアイコンと同じ絵（白い絵だけの画像を、緑の角丸の上にのせる） --}}
+                <span class="brand-mark" aria-hidden="true"><img src="{{ asset('brand-mark.png') }}" alt="" width="30" height="30"></span>
                 <span class="brand-name">2-4B<span>ダーツ・ビリヤード整理券システム</span></span>
             </a>
 
