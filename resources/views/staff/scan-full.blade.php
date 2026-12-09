@@ -13,6 +13,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#000000">
     <title>入店照合（スキャン専用） | ダーツ＆ビリヤード</title>
+    @include('partials.site-icons')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-black text-white antialiased">

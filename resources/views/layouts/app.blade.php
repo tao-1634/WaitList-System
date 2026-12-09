@@ -9,6 +9,7 @@
     <meta name="server-now" content="{{ now()->getTimestampMs() }}">
     <meta name="theme-color" content="#f5f4ef">
     <title>@yield('title', '整理券') | ダーツ＆ビリヤード</title>
+    @include('partials.site-icons')
     {{-- 5.1 担当のデザインと同じフォント（DM Sans / Noto Sans JP）。読み込めなくても代わりのフォントで表示される --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

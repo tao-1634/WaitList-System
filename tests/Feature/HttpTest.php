@@ -514,4 +514,28 @@ class HttpTest extends TestCase
 
         $this->assertSame(1, User::count());
     }
+
+    public function test_どの画面にもサイトのアイコンが入っていて画像ファイルもある(): void
+    {
+        $icons = ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png', 'site.webmanifest'];
+
+        // ふつうの画面（共通のレイアウト）と、スキャン専用の画面（レイアウトを使わない）の両方
+        $pages = [
+            fn () => $this->get('/login'),
+            fn () => $this->actingAs(User::factory()->staff()->create())->get('/staff/scan/full'),
+        ];
+        foreach ($pages as $open) {
+            $response = $open()->assertOk();
+            foreach ($icons as $file) {
+                $response->assertSee('href="'.asset($file).'"', false);
+            }
+        }
+
+        // 書いたファイルが public にあること（manifest の中の画像も）
+        $manifest = json_decode(file_get_contents(public_path('site.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+        $files = array_merge($icons, array_map(fn ($icon) => ltrim($icon['src'], '/'), $manifest['icons']));
+        foreach ($files as $file) {
+            $this->assertFileExists(public_path($file));
+        }
+    }
 }
