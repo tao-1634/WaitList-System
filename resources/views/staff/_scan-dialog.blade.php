@@ -5,7 +5,7 @@
     開いているあいだは、うしろの画面を操作できない。Escキーでも閉じられる。
 --}}
 <dialog id="scan-dialog" aria-labelledby="scan-dialog-title" aria-describedby="scan-dialog-message"
-    class="m-auto w-[min(92vw,28rem)] rounded-3xl text-white shadow-2xl backdrop:bg-slate-900/70">
+    class="m-auto w-[min(92vw,28rem)] rounded-3xl text-white shadow-2xl backdrop:bg-black/70">
     <div class="px-6 py-8 text-center">
         <svg class="mx-auto h-24 w-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path id="scan-dialog-icon" d="" />

@@ -68,17 +68,17 @@
                 @if ($ranking->isEmpty())
                     <p class="ticket-status-message">まだ誰の記録もありません。最初の1人になりましょう！</p>
                 @else
-                    <ol class="mt-4 divide-y divide-[#e8e9e3]">
+                    <ol class="mt-4 divide-y divide-slate-200">
                         @foreach ($ranking as $entry)
                             @php $isMe = $entry['user']->is($user); @endphp
                             <li @class(['flex items-center gap-3 py-3', 'rounded-lg bg-indigo-50 px-2 font-bold' => $isMe])>
                                 {{-- 1〜3位はメダルの色 --}}
                                 <span @class([
                                     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-black tabular-nums',
-                                    'bg-amber-400 text-amber-950' => $entry['rank'] === 1,
-                                    'bg-slate-300 text-slate-900' => $entry['rank'] === 2,
-                                    'bg-orange-300 text-orange-950' => $entry['rank'] === 3,
-                                    'bg-[#f1f3ee] text-slate-700' => $entry['rank'] > 3 && ! $isMe,
+                                    'bg-amber-400 text-[#1c2233]' => $entry['rank'] === 1,
+                                    'bg-[#c9cfde] text-[#1c2233]' => $entry['rank'] === 2,
+                                    'bg-orange-300 text-[#1c2233]' => $entry['rank'] === 3,
+                                    'bg-slate-100 text-slate-700' => $entry['rank'] > 3 && ! $isMe,
                                     // 自分の行は背景に色が付くので、順位の丸は白にして見えるようにする
                                     'bg-white text-slate-700 ring-1 ring-indigo-200' => $entry['rank'] > 3 && $isMe,
                                 ])>{{ $entry['rank'] }}</span>

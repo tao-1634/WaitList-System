@@ -12,7 +12,7 @@
 }
 
 .back-link {
-  color: var(--green);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;
@@ -41,7 +41,7 @@
 }
 
 .ticket-heading .eyebrow span {
-  color: #b7beb8;
+  color: var(--muted);
 }
 
 .ticket-heading h1 {
@@ -58,10 +58,10 @@
 
 .ticket-card {
   padding: 32px 38px 36px;
-  border: 1px solid rgba(32, 43, 38, .05);
+  border: 1px solid rgba(255, 255, 255, .06);
   border-radius: 8px;
-  background: var(--white);
-  box-shadow: 0 22px 65px rgba(37, 49, 41, .08);
+  background: var(--surface);
+  box-shadow: 0 22px 65px rgba(0, 0, 0, .28);
 }
 
 .member-badge {
@@ -72,8 +72,8 @@
   margin-bottom: 26px;
   padding: 0 12px;
   border-radius: 4px;
-  background: #f4f6f1;
-  color: #59685d;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
   font-size: 11px;
   font-weight: 600;
 }
@@ -86,7 +86,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #6d9477;
+  background: var(--success-text);
 }
 
 .game-picker {
@@ -131,29 +131,29 @@
   flex-direction: column;
   justify-content: center;
   padding: 18px 20px;
-  border: 1px solid #e4e8e1;
+  border: 1px solid var(--line-strong);
   border-radius: 5px;
-  background: #fcfcfa;
+  background: var(--surface-sunken);
   transition: border-color .2s, background .2s, box-shadow .2s;
 }
 
 .game-option:hover .game-option-content {
-  border-color: #9eb4a2;
+  border-color: var(--ink-soft);
 }
 
 .game-option input:focus-visible + .game-option-content {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .game-option:has(input:checked) .game-option-content {
-  border-color: var(--green);
-  background: #f5f8f3;
-  box-shadow: inset 0 0 0 1px var(--green);
+  border-color: var(--accent);
+  background: rgba(255, 230, 0, .1);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .game-number {
-  color: #9aa79b;
+  color: var(--muted);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: .16em;
@@ -181,16 +181,16 @@
   width: 19px;
   height: 19px;
   place-items: center;
-  border: 1px solid #dfe4dd;
+  border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: transparent;
   font-size: 11px;
 }
 
 .game-option:has(input:checked) .game-check {
-  border-color: var(--green);
-  background: var(--green);
-  color: white;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
 }
 
 .people-field {
@@ -206,14 +206,14 @@
   width: 100%;
   height: 48px;
   align-items: center;
-  border: 1px solid #e3e6e0;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
-  background: #fcfcfa;
+  background: var(--surface-sunken);
 }
 
 .people-input-wrap:focus-within {
-  border-color: #70917c;
-  box-shadow: 0 0 0 3px rgba(55, 107, 82, .1);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(255, 230, 0, .25);
 }
 
 .people-input-wrap select {
@@ -246,7 +246,7 @@
 .ticket-message {
   min-height: 16px;
   margin: 12px 0 0;
-  color: #a33d32;
+  color: var(--danger-text);
   font-size: 11px;
 }
 
@@ -281,8 +281,8 @@
   margin: 0 auto 18px;
   place-items: center;
   border-radius: 50%;
-  background: #eaf1e9;
-  color: var(--green);
+  background: rgba(255, 230, 0, .12);
+  color: var(--accent);
   font-size: 20px;
 }
 
@@ -308,9 +308,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px dashed #b5c5b5;
+  border: 1px dashed var(--line-strong);
   border-radius: 5px;
-  background: #f7f8f4;
+  background: var(--surface-sunken);
 }
 
 .ticket-number-card span {
@@ -321,7 +321,7 @@
 
 .ticket-number-card strong {
   margin-top: 7px;
-  color: var(--green);
+  color: var(--accent);
   font-size: 25px;
   letter-spacing: .12em;
 }

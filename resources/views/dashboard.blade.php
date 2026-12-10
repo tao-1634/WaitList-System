@@ -104,7 +104,7 @@
                                     同じ組の方に、スマホのカメラで読み取ってもらってください。<br>
                                     お店のスタッフに見せるQRコードではありません。
                                 </p>
-                                <div class="mx-auto mt-3 w-48 max-w-full rounded-lg bg-white p-2 [&>svg]:h-auto [&>svg]:w-full">
+                                <div class="mx-auto mt-3 w-48 max-w-full rounded-lg bg-[#fff] p-2 [&>svg]:h-auto [&>svg]:w-full">
                                     {{-- ライブラリが作ったSVG。中身はこのサイトのURL（ランダムな文字列入り）だけなので、そのまま出力してよい。 --}}
                                     {!! $inviteQrSvg !!}
                                 </div>

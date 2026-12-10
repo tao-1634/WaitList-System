@@ -7,7 +7,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- サーバーの現在時刻（ミリ秒）。カウントダウンのずれ補正に使う --}}
     <meta name="server-now" content="{{ now()->getTimestampMs() }}">
-    <meta name="theme-color" content="#f5f4ef">
+    <meta name="theme-color" content="#1c2233">
     <title>@yield('title', '整理券') | ダーツ＆ビリヤード</title>
     @include('partials.site-icons')
     {{-- 5.1 担当のデザインと同じフォント（DM Sans / Noto Sans JP）。読み込めなくても代わりのフォントで表示される --}}

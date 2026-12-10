@@ -26,7 +26,7 @@
 }
 
 .dashboard-heading .eyebrow span {
-  color: #b7beb8;
+  color: var(--muted);
 }
 
 .dashboard-heading h1 {
@@ -44,7 +44,7 @@
 .dashboard-message {
   min-height: 0;
   margin: 0;
-  color: #a33d32;
+  color: var(--danger-text);
   font-size: 12px;
   text-align: center;
 }
@@ -63,10 +63,10 @@
 .dashboard-card {
   min-width: 0;
   padding: 29px 30px;
-  border: 1px solid rgba(32, 43, 38, .05);
+  border: 1px solid rgba(255, 255, 255, .06);
   border-radius: 8px;
-  background: var(--white);
-  box-shadow: 0 22px 65px rgba(37, 49, 41, .07);
+  background: var(--surface);
+  box-shadow: 0 22px 65px rgba(0, 0, 0, .28);
 }
 
 .dashboard-card-heading .eyebrow {
@@ -92,9 +92,9 @@
   align-items: center;
   justify-content: center;
   margin-top: 21px;
-  border: 1px dashed #b5c5b5;
+  border: 1px dashed var(--line-strong);
   border-radius: 5px;
-  background: #f7f8f4;
+  background: var(--surface-sunken);
 }
 
 .queue-number-card > span:first-child {
@@ -105,14 +105,14 @@
 
 .queue-number-card strong {
   margin-top: 6px;
-  color: var(--green);
+  color: var(--accent);
   font-size: 34px;
   letter-spacing: .13em;
 }
 
 .ticket-game {
   margin-top: 4px;
-  color: #59685d;
+  color: var(--ink-soft);
   font-size: 11px;
   font-weight: 600;
 }
@@ -127,7 +127,7 @@
 }
 
 .waiting-label {
-  color: #59685d;
+  color: var(--ink-soft);
   font-size: 12px;
   font-weight: 600;
 }
@@ -140,7 +140,7 @@
 }
 
 .waiting-count strong {
-  color: var(--green);
+  color: var(--accent);
   font-size: 28px;
 }
 
@@ -152,15 +152,15 @@
 .callout-card {
   margin-top: 18px;
   padding: 18px 18px 14px;
-  border: 1px solid #e7d4b8;
+  border: 1px solid rgba(255, 230, 0, .4);
   border-radius: 5px;
-  background: #fbf7ef;
+  background: var(--notice-bg);
   text-align: center;
 }
 
 .callout-card .eyebrow {
   margin-bottom: 7px;
-  color: #9a6f37;
+  color: var(--accent);
 }
 
 .callout-card h3 {
@@ -170,14 +170,14 @@
 
 .countdown-message {
   margin: 9px 0 0;
-  color: #6b573c;
+  color: var(--notice-text);
   font-size: 13px;
   font-weight: 600;
 }
 
 .countdown-clock {
   margin: 4px 0 0;
-  color: #9a6f37;
+  color: var(--accent);
   font-size: 21px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -221,7 +221,7 @@
   padding: 11px;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: white;
+  background: white; /* QRコードは白い地でないと読み取れないことがあるので、ダークテーマでも白のまま */
 }
 
 #dashboard-qr canvas,
@@ -247,10 +247,10 @@
   width: min(100%, 520px);
   margin: 0 auto;
   padding: 38px 28px;
-  border: 1px solid rgba(32, 43, 38, .05);
+  border: 1px solid rgba(255, 255, 255, .06);
   border-radius: 8px;
-  background: var(--white);
-  box-shadow: 0 22px 65px rgba(37, 49, 41, .07);
+  background: var(--surface);
+  box-shadow: 0 22px 65px rgba(0, 0, 0, .28);
   text-align: center;
 }
 
@@ -261,8 +261,8 @@
   margin: 0 auto 15px;
   place-items: center;
   border-radius: 50%;
-  background: #f1f3ee;
-  color: #77877a;
+  background: var(--surface-sunken);
+  color: var(--muted);
   font-size: 19px;
 }
 

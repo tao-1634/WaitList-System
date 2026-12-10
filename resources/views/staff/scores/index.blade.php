@@ -55,7 +55,7 @@
                                                 <span @class([
                                                     'rounded-md px-1.5 py-0.5 text-xs',
                                                     'bg-amber-200 font-bold text-amber-950' => $candidate['recent'],
-                                                    'bg-white/70 font-normal text-slate-600' => ! $candidate['recent'],
+                                                    'bg-black/20 font-normal text-slate-600' => ! $candidate['recent'],
                                                 ])>記録{{ $candidate['recorded'] }}回・最後 {{ $candidate['last_recorded_at']->format('H:i') }}</span>
                                             @endif
                                         </button>

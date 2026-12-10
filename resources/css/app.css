@@ -22,17 +22,72 @@
     --font-sans: 'DM Sans', 'Noto Sans JP', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', Meiryo,
         ui-sans-serif, system-ui, sans-serif;
 
-    /* 既存のBladeが使っている indigo を、5.1 のメインカラー（緑）に置き換える */
-    --color-indigo-50: #eef4ef;
-    --color-indigo-100: #dde9e0;
-    --color-indigo-200: #c3d5c8;
-    --color-indigo-300: #9eb4a2;
-    --color-indigo-400: #70917c;
-    --color-indigo-500: #4f8064;
-    --color-indigo-600: #376b52;
-    --color-indigo-700: #28523d;
-    --color-indigo-800: #203f30;
-    --color-indigo-900: #183024;
+    /*
+     * ポスター（CLUB★PINPOINT）に合わせたダークテーマ。
+     * Blade に書いてある Tailwind の色（bg-white・text-slate-700 など）を1つずつ書き換えずに済むよう、
+     * 色の「中身」をここで差し替えている。考え方は次のとおり。
+     *   - 明るい側（50〜200）… 背景・枠に使われているので、暗い色にする
+     *   - 暗い側（700〜950）… 文字に使われているので、明るい色にする
+     *   - まん中（500〜600）… 白い文字をのせるボタンに使われているので、白文字で 4.5:1 以上の濃さにする
+     * 数字の横は、カード（#303b58）の上でのコントラスト比（WCAG AA はふつうの文字 4.5:1 以上）。
+     */
+
+    /* slate（文字・枠の灰色）を明暗反転する */
+    --color-slate-50: #283149;  /* カードの中のくぼみ */
+    --color-slate-100: #3a4666;
+    --color-slate-200: #46537a; /* 区切り線 */
+    --color-slate-300: #8e98b3; /* 入力欄・ボタンの枠（3.85:1） */
+    --color-slate-400: #a3acc4; /* 4.9:1 */
+    --color-slate-500: #b8c0d4; /* 6.1:1 */
+    --color-slate-600: #c9cfde; /* 7.4:1 */
+    --color-slate-700: #dce0ea; /* 8.4:1 */
+    --color-slate-800: #e8ebf2;
+    --color-slate-900: #f3f5fa; /* 10.2:1 */
+    --color-slate-950: #ffffff;
+
+    /* indigo は「サイトのメインカラー」として使っているので、ポスターの赤にする */
+    --color-indigo-50: #4a2530;
+    --color-indigo-100: #5a2a35;
+    --color-indigo-200: #7a3340;
+    --color-indigo-300: #ff8f8f;
+    --color-indigo-400: #ff6b6b;
+    --color-indigo-500: #f03030;
+    --color-indigo-600: #e00000; /* 白文字で 5.0:1 */
+    --color-indigo-700: #ff8f8f; /* 文字用 5.1:1 */
+    --color-indigo-800: #ffb3b3;
+    --color-indigo-900: #ffd0d0;
+    --color-indigo-950: #ffe5e5;
+
+    /* emerald（プレイ中・成功） */
+    --color-emerald-50: #1f3a33;
+    --color-emerald-100: #24473b;
+    --color-emerald-200: #2f6b52;
+    --color-emerald-400: #4ade80;
+    --color-emerald-500: #34d399;
+    --color-emerald-600: #047857; /* 白文字で 5.5:1 */
+    --color-emerald-700: #065f46; /* 退店ボタンにマウスを乗せたとき */
+    --color-emerald-800: #a7f3c9;
+    --color-emerald-900: #c9f7dc;
+
+    /* amber（呼び出し中・注意） */
+    --color-amber-50: #3d3524;
+    --color-amber-200: #6b5a2a;
+    --color-amber-400: #ffd60a;
+    --color-amber-900: #ffe9a8;
+    --color-amber-950: #fff3c4;
+
+    /* sky（入店済み） */
+    --color-sky-50: #1f3550;
+    --color-sky-100: #23405f;
+    --color-sky-200: #35587f;
+    --color-sky-400: #7cc4ff;
+    --color-sky-900: #cde8ff;
+
+    /* rose（取り消し・エラー） */
+    --color-rose-50: #3f2430;
+    --color-rose-300: #ff8f8f;
+    --color-rose-600: #e00000; /* 白文字で 5.0:1 */
+    --color-rose-700: #ff8f8f; /* 文字用 5.1:1 */
 
     /*
      * 角の丸み。チームのデザインはカードが8px、ボタンや入力欄が4〜5pxなので、
@@ -47,21 +102,21 @@
 /* よく使う部品。クラス名をBladeに何度も並べなくて済むように、ここでまとめている。 */
 @layer components {
     .card {
-        @apply rounded-lg bg-white p-5 shadow-[0_22px_65px_rgba(37,49,41,0.07)] ring-1 ring-black/5;
+        @apply rounded-lg bg-[#303b58] p-5 shadow-[0_22px_65px_rgba(0,0,0,0.28)] ring-1 ring-white/5;
     }
 
     .btn {
         @apply inline-flex min-h-12 items-center justify-center rounded-lg px-5 text-base font-bold transition
-            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe600]
             disabled:cursor-not-allowed disabled:opacity-40;
     }
 
     .btn-primary {
-        @apply bg-indigo-600 text-white hover:bg-indigo-700;
+        @apply bg-indigo-600 text-white hover:bg-[#b80000];
     }
 
     .btn-danger {
-        @apply bg-white text-rose-700 ring-1 ring-rose-300 hover:bg-rose-50;
+        @apply bg-[#303b58] text-rose-700 ring-1 ring-rose-300 hover:bg-rose-50;
     }
 
     .btn-checkout {
@@ -69,7 +124,7 @@
     }
 
     .btn-quiet {
-        @apply bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50;
+        @apply bg-[#303b58] text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50;
     }
 
     .field-label {
@@ -77,7 +132,18 @@
     }
 
     .field-input {
-        @apply block min-h-12 w-full rounded-lg border-0 bg-white px-4 text-base text-slate-900 ring-1 ring-slate-300
-            focus:ring-2 focus:ring-indigo-600 focus:outline-none;
+        @apply block min-h-12 w-full rounded-lg border-0 bg-[#283149] px-4 text-base text-slate-900 ring-1 ring-slate-300
+            focus:ring-2 focus:ring-[#ffe600] focus:outline-none;
+    }
+}
+
+/*
+ * bg-white は「カード・ボタンの面」の意味で使っているので、ダークテーマではカードの色にする。
+ * （--color-white 自体を変えると、ボタンの text-white まで暗くなるので、bg-white だけを差し替える）
+ * 会員証などのQRコードは、白い地でないと読み取れないことがあるので bg-[#fff] と書いて白のままにしている。
+ */
+@layer utilities {
+    .bg-white {
+        background-color: #303b58;
     }
 }
