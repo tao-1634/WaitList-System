@@ -29,6 +29,16 @@ return [
         'minigame' => (int) env('TICKET_PLAY_MINUTES_MINIGAME', 30),
     ],
 
+    // 延長（1ゲームだけ延長できる。1組1回まで）の追加料金。1人あたりの金額（円）。
+    // 書いたゲームだけ延長できる。店舗画面の「延長」で記録し、組の人数 × この金額を受け取る。
+    'extension_fee_per_person' => [
+        'darts' => (int) env('TICKET_EXTENSION_FEE_DARTS', 100),
+    ],
+
+    // ダーツのゲームの種類（スコア入力で選べるもの）。カンマ区切り。2026年度は延長ができるので 301 だけ。
+    // 使える値は 301 / 501（App\Enums\DartsGame）。501 の過去の記録は、そのまま残る。
+    'darts_games' => array_values(array_filter(array_map('trim', explode(',', (string) env('TICKET_DARTS_GAMES', '301'))))),
+
     // 1組の人数の上限
     'max_party_size' => 4,
 

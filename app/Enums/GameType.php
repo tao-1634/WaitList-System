@@ -43,6 +43,16 @@ enum GameType: string
         return $minutes > 0 ? $minutes : null;
     }
 
+    /**
+     * 延長の追加料金（1人あたり・円）。延長できないゲームは null。
+     */
+    public function extensionFeePerPerson(): ?int
+    {
+        $fee = (int) config("ticket.extension_fee_per_person.{$this->value}", 0);
+
+        return $fee > 0 ? $fee : null;
+    }
+
     /** 出店しているか（整理券を発行できるか） */
     public function isEnabled(): bool
     {

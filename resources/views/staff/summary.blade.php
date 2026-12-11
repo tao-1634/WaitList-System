@@ -14,7 +14,7 @@
                 <div>
                     <h2 class="text-lg font-bold">ダーツ ランキング（全員）</h2>
                     <p class="mt-1 text-xs text-slate-500">
-                        301・501共通。1人につき自己ベストのPPDで順位を決めます。参加 {{ $ranking->count() }}人・記録 {{ $scoreCount }}件。
+                        {{ \App\Enums\DartsGame::rankingNote() }}、1人につき自己ベストのPPDで順位を決めます。参加 {{ $ranking->count() }}人・記録 {{ $scoreCount }}件。
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -80,6 +80,8 @@
                                 <th class="py-2 pr-3 text-right font-bold">入店（人）</th>
                                 <th class="py-2 pr-3 text-right font-bold">キャンセル</th>
                                 <th class="py-2 pr-3 text-right font-bold">不在</th>
+                                <th class="py-2 pr-3 text-right font-bold">延長</th>
+                                <th class="py-2 pr-3 text-right font-bold">延長料金</th>
                                 <th class="py-2 text-right font-bold">平均待ち時間</th>
                             </tr>
                         </thead>
@@ -93,6 +95,8 @@
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['entered_people'] }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['cancelled'] }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['absent'] }}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums">{{ $row['extended'] }}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{{ number_format($row['extension_fees']) }}円</td>
                                     <td class="py-2 text-right tabular-nums">
                                         {{ $row['average_wait_minutes'] === null ? '—' : number_format($row['average_wait_minutes'], 1).'分' }}
                                     </td>

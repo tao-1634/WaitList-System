@@ -43,6 +43,9 @@
 
     @case(ReservationStatus::Entering)
         <p class="mt-4 rounded-lg bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
+        @if ($ticket->extended_at)
+            <p class="ticket-status-message font-bold">1ゲーム延長しました（追加料金 {{ number_format($ticket->extension_fee) }}円）。</p>
+        @endif
         {{-- 1回のプレイ時間が決まっているゲーム（ミニゲーム）だけ、終わりの時刻の目安を出す --}}
         @if ($endsAt = $ticket->playEndsAt())
             <p class="ticket-status-message">1回{{ $ticket->game_type->playMinutes() }}分です。{{ $endsAt->format('H:i') }}ごろに終了します。</p>

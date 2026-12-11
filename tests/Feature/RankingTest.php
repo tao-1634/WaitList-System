@@ -220,7 +220,7 @@ class RankingTest extends TestCase
     {
         $player = User::factory()->create();
         $this->actingAs($this->staff());
-        $input = ['player_id' => $player->id, 'game' => 501, 'darts_thrown' => 30, 'remaining_points' => 0];
+        $input = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 30, 'remaining_points' => 0];
 
         $this->post('/staff/scores', $input)->assertSessionHas('status');
         $this->travel(6)->minutes();
@@ -282,6 +282,8 @@ class RankingTest extends TestCase
         $this->post('/staff/scores', ['player_id' => $staff->id] + $valid)->assertSessionHasErrors('player_id');
         // 301・501以外
         $this->post('/staff/scores', ['game' => 701] + $valid)->assertSessionHasErrors('game');
+        // 2026年度は301だけ。501は選べない
+        $this->post('/staff/scores', ['game' => 501] + $valid)->assertSessionHasErrors('game');
         // 本数が0
         $this->post('/staff/scores', ['darts_thrown' => 0] + $valid)->assertSessionHasErrors('darts_thrown');
         // 残りがスタートの点数より多い
@@ -300,6 +302,7 @@ class RankingTest extends TestCase
 
     public function test_スコアの修正と削除(): void
     {
+        config(['ticket.darts_games' => ['301', '501']]);
         $score = $this->score(User::factory()->create(), DartsGame::Game301, 21, 0);
         $this->actingAs($this->staff());
 
@@ -471,5 +474,30 @@ class RankingTest extends TestCase
 
         $csv = $this->actingAs($this->staff())->get('/staff/summary/ranking.csv')->streamedContent();
         $this->assertStringContainsString("1,'-taro,", $csv);
+    }
+
+    public function test_ダーツは301だけで501の過去の記録は501のまま直せる(): void
+    {
+        $this->actingAs($this->staff());
+
+        // 入力画面のゲームは301だけ
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('name="game" value="301"', false)
+            ->assertDontSee('name="game" value="501"', false);
+
+        // 501で記録した過去の記録は、直す画面で501も選べる
+        $old = $this->score(User::factory()->create(), DartsGame::Game501, 30, 51);
+        $this->get("/staff/scores/{$old->id}/edit")->assertOk()
+            ->assertSee('name="game" value="501"', false);
+        $this->put("/staff/scores/{$old->id}", ['game' => 501, 'darts_thrown' => 24, 'remaining_points' => 21])
+            ->assertRedirect(route('staff.scores.index'));
+        $this->assertSame(DartsGame::Game501, $old->fresh()->game);
+
+        // 301の記録を501に変えることはできない
+        $new = $this->score(User::factory()->create(), DartsGame::Game301, 21, 0);
+        $this->put("/staff/scores/{$new->id}", ['game' => 501, 'darts_thrown' => 30, 'remaining_points' => 51])
+            ->assertSessionHasErrors('game');
+
+        $this->get('/staff/summary')->assertOk()->assertSee('301のゲームで');
     }
 }

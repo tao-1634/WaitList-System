@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\ReservationService;
+use App\Services\VisitSummary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -200,6 +201,64 @@ class HttpTest extends TestCase
 
         $this->travelTo(now()->setTime(11, 31));
         $this->get('/staff')->assertOk()->assertSee('時間を過ぎています');
+    }
+
+    public function test_ダーツは1組1回だけ延長できて人数分の追加料金を記録する(): void
+    {
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $ticket = $service->create($guest, GameType::Darts, 3);
+        $staff = User::factory()->staff()->create();
+        $this->actingAs($staff);
+
+        // プレイ中でないと延長できない
+        $this->post("/staff/reservations/{$ticket->id}/extend")->assertSessionHasErrors('ticket');
+
+        $service->callNext(GameType::Darts);
+        $service->checkIn($guest->qr_token);
+
+        // 店舗画面に、人数分の追加料金（3名 × 100円）つきの延長ボタンが出る
+        $this->get('/staff')->assertOk()->assertSee('延長 +300円');
+
+        $this->post("/staff/reservations/{$ticket->id}/extend")->assertRedirect(route('staff.index'))
+            ->assertSessionHas('status', "{$ticket->id}番を1ゲーム延長しました。追加料金 300円（3名）を受け取ってください。");
+        $ticket->refresh();
+        $this->assertNotNull($ticket->extended_at);
+        $this->assertSame(300, $ticket->extension_fee);
+
+        // 延長は1回まで。ボタンも消えて、延長済みと金額が出る
+        $this->post("/staff/reservations/{$ticket->id}/extend")->assertSessionHasErrors('ticket');
+        $this->get('/staff')->assertOk()->assertDontSee('延長 +300円')->assertSee('延長済み・追加料金 300円');
+
+        // あとで料金の設定を変えても、記録した金額は変わらない。集計に延長の組数と料金の合計が出る
+        config(['ticket.extension_fee_per_person.darts' => 200]);
+        $service->checkOut($ticket);
+        $row = app(VisitSummary::class)->rows()->firstWhere('game', GameType::Darts);
+        $this->assertSame(1, $row['extended']);
+        $this->assertSame(300, $row['extension_fees']);
+        $this->get('/staff/summary')->assertOk()->assertSee('延長料金')->assertSee('300円');
+
+        // 参加者の画面にも、延長したことが出る（プレイ中のあいだ）
+        $other = User::factory()->create();
+        $second = $service->create($other, GameType::Darts, 1);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($other->qr_token);
+        $service->extend($second);
+        $this->actingAs($other)->get('/dashboard')->assertOk()->assertSee('1ゲーム延長しました（追加料金 200円）');
+    }
+
+    public function test_ミニゲームは延長できない(): void
+    {
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $ticket = $service->create($guest, GameType::Minigame, 1);
+        $service->callNext(GameType::Minigame);
+        $service->checkIn($guest->qr_token);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/staff')->assertOk()->assertDontSee('延長 +');
+        $this->post("/staff/reservations/{$ticket->id}/extend")->assertSessionHasErrors('ticket');
+        $this->assertNull($ticket->fresh()->extended_at);
     }
 
     public function test_出店しないゲームは選べず残っている整理券だけ店舗画面に出る(): void

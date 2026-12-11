@@ -27,6 +27,8 @@ class Reservation extends Model
             'called_at' => 'datetime',
             'arrived_at' => 'datetime',
             'checked_in_at' => 'datetime',
+            'extended_at' => 'datetime',
+            'extension_fee' => 'integer',
             'checked_out_at' => 'datetime',
             'member_checked_out_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -70,6 +72,17 @@ class Reservation extends Model
     {
         $this->status = $status;
         $this->active_user_id = $status->isActive() ? $this->user_id : null;
+    }
+
+    /**
+     * 延長したときの追加料金（円）＝ 組の人数 × 1人あたりの金額。延長できないゲームなら null。
+     * 延長したあとは、そのときに記録した金額（extension_fee）を見ること。
+     */
+    public function extensionFeeQuote(): ?int
+    {
+        $perPerson = $this->game_type->extensionFeePerPerson();
+
+        return $perPerson === null ? null : $perPerson * $this->party_size;
     }
 
     /**

@@ -20,7 +20,7 @@
 
         <div class="dashboard-heading">
             <h1 id="ranking-title">ダーツ ランキング</h1>
-            <p>PPD（1投あたりの点数）＝ 獲得した合計点数 ÷ 投げた本数。301・501共通で、自己ベストの高い順です。</p>
+            <p>PPD（1投あたりの点数）＝ 獲得した合計点数 ÷ 投げた本数。{{ \App\Enums\DartsGame::rankingNote() }}、自己ベストの高い順です。</p>
         </div>
 
         @include('partials.guest-nav')

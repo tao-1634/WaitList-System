@@ -53,6 +53,18 @@ class QueueController extends Controller
         });
     }
 
+    /**
+     * 延長（1ゲームだけ。追加料金あり）。
+     */
+    public function extend(Reservation $reservation): RedirectResponse
+    {
+        return $this->run(function () use ($reservation) {
+            $extended = $this->reservations->extend($reservation);
+
+            return "{$extended->id}番を1ゲーム延長しました。追加料金 {$extended->extension_fee}円（{$extended->party_size}名）を受け取ってください。";
+        });
+    }
+
     public function checkOut(Reservation $reservation): RedirectResponse
     {
         return $this->run(function () use ($reservation) {

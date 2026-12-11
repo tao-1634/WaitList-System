@@ -127,12 +127,28 @@
                                     {{ $endsAt->format('H:i') }} 終了予定@if ($endsAt->isPast())（時間を過ぎています）@endif
                                 </span>
                             @endif
+                            {{-- 延長した組（ダーツ。1組1回まで）。追加料金を受け取ったか確認できるように、金額も出す --}}
+                            @if ($reservation->extended_at)
+                                <span class="mt-1 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+                                    {{ $reservation->extended_at->format('H:i') }} 延長済み・追加料金 {{ number_format($reservation->extension_fee) }}円
+                                </span>
+                            @endif
                         </div>
-                        <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
-                            onsubmit="return confirm('{{ $reservation->id }}番を退店にします（組の全員）。よろしいですか？');">
-                            @csrf
-                            <button type="submit" class="btn btn-checkout">退店</button>
-                        </form>
+                        <div class="flex gap-2">
+                            {{-- 延長（延長できるゲームで、まだ延長していない組だけ）。押す前に、追加料金を受け取る --}}
+                            @if (! $reservation->extended_at && ($fee = $reservation->extensionFeeQuote()))
+                                <form method="POST" action="{{ route('staff.extend', $reservation) }}"
+                                    onsubmit="return confirm(@js("{$reservation->id}番を1ゲーム延長します。追加料金は {$fee}円（{$reservation->party_size}名 × {$reservation->game_type->extensionFeePerPerson()}円）です。受け取りましたか？"));">
+                                    @csrf
+                                    <button type="submit" class="btn bg-white text-amber-900 ring-2 ring-amber-400 hover:bg-amber-50">延長 +{{ number_format($fee) }}円</button>
+                                </form>
+                            @endif
+                            <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
+                                onsubmit="return confirm('{{ $reservation->id }}番を退店にします（組の全員）。よろしいですか？');">
+                                @csrf
+                                <button type="submit" class="btn btn-checkout">退店</button>
+                            </form>
+                        </div>
                         @include('staff._members')
                     </div>
                 @empty

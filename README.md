@@ -176,6 +176,8 @@ docker compose exec app php artisan staff:create
 | `games` | ダーツ・ミニゲーム | 出店するゲーム。`.env` の `TICKET_GAMES` で変える（使える名前は `darts` / `minigame` / `billiards`。ダーツだけなら `TICKET_GAMES=darts`）。外したゲームは整理券の選択肢・店舗画面から消える。外す前に発行済みの整理券が残っていれば、店舗画面に残るので最後まで片付けられる |
 | `tables` | ダーツ2・ミニゲーム1 | 同時にプレイできる組数。`.env` の `TICKET_TABLES_DARTS` `TICKET_TABLES_MINIGAME` などでも変えられる |
 | `play_minutes` | ミニゲーム30分 | 1回のプレイ時間。整理券の選択肢に「1回30分」、店舗画面に終了予定の時刻を出す（自動で退店にはしない）。`.env` の `TICKET_PLAY_MINUTES_MINIGAME` |
+| `extension_fee_per_person` | ダーツ100円 | 延長（1ゲームだけ・1組1回まで）の追加料金。1人あたりの金額で、組の人数 × この金額を受け取る。店舗画面のプレイ中の組にある「延長」で記録し、集計ページに延長の組数と料金の合計が出る。`.env` の `TICKET_EXTENSION_FEE_DARTS` |
+| `darts_games` | 301 | スコア入力で選べるダーツのゲーム。`.env` の `TICKET_DARTS_GAMES`（`301,501` で両方）。501の過去の記録は残る |
 | `max_party_size` | 4 | 1組の人数の上限 |
 | `call_timeout_minutes` | 30 | 呼び出しから不在になるまでの分数 |
 | `score_duplicate_minutes` | 5 | 同じ人のスコアがこの分数以内にあると、保存する前に確認を出す。0 で確認しない |

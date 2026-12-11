@@ -258,6 +258,37 @@ class ReservationService
     }
 
     /**
+     * 延長（1ゲームだけ延長する。追加料金あり）。店舗画面の「延長」ボタン用。
+     * プレイ中の組だけ、1組1回まで。追加料金（組の人数 × 1人あたりの金額）を一緒に記録する。
+     */
+    public function extend(Reservation $reservation): Reservation
+    {
+        return DB::transaction(function () use ($reservation) {
+            // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す（2台の端末で同時に押しても1回だけ）
+            $fresh = Reservation::query()->lockForUpdate()->find($reservation->getKey());
+
+            if ($fresh === null || $fresh->status !== ReservationStatus::Entering) {
+                throw new TicketException('プレイ中のお客様ではありません。');
+            }
+
+            $fee = $fresh->extensionFeeQuote();
+            if ($fee === null) {
+                throw new TicketException("{$fresh->game_type->label()}は延長できません。");
+            }
+
+            if ($fresh->extended_at !== null) {
+                throw new TicketException('延長は1回までです。');
+            }
+
+            $fresh->extended_at = now();
+            $fresh->extension_fee = $fee;
+            $fresh->save();
+
+            return $fresh;
+        });
+    }
+
+    /**
      * 店舗が手動で不在にする（30分を待たずに取り消したいとき。到着済みの人が帰ってしまったときも使う）。
      */
     public function markAbsent(Reservation $reservation): Reservation

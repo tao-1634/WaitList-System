@@ -59,6 +59,7 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::post('/call/{game}', [QueueController::class, 'call'])->name('call');
     Route::post('/reservations/{reservation}/enter', [QueueController::class, 'enter'])->name('enter');
     Route::post('/reservations/{reservation}/checkout', [QueueController::class, 'checkOut'])->name('checkout');
+    Route::post('/reservations/{reservation}/extend', [QueueController::class, 'extend'])->name('extend');
     Route::post('/reservations/{reservation}/absent', [QueueController::class, 'absent'])->name('absent');
     Route::post('/reservations/{reservation}/members/{member}/checkout', [QueueController::class, 'checkOutMember'])->name('members.checkout');
 

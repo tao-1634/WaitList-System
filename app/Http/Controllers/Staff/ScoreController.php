@@ -35,7 +35,7 @@ class ScoreController extends Controller
         $selectedId = $request->old('player_id');
 
         return view('staff.scores.index', [
-            'games' => DartsGame::cases(),
+            'games' => DartsGame::available(),
             'candidates' => $this->candidates(),
             'selectedPlayer' => is_numeric($selectedId) ? $this->guests()->find((int) $selectedId) : null,
             'scores' => DartScore::query()->with(['user:id,nickname', 'recorder:id,nickname'])->latest('id')->paginate(30),
@@ -68,7 +68,7 @@ class ScoreController extends Controller
 
     public function store(Request $request, RankingService $ranking): RedirectResponse
     {
-        $data = $this->validateScore($request);
+        $data = $this->validateScore($request, DartsGame::available());
         $player = $this->findPlayer($request);
 
         // 「直前に記録があります」の確認で「それでも記録する」を押したとき、その人のIDが送られてくる。
@@ -135,16 +135,31 @@ class ScoreController extends Controller
     {
         return view('staff.scores.edit', [
             'score' => $score->load('user:id,nickname'),
-            'games' => DartsGame::cases(),
+            // 選べるゲーム＋この記録のゲーム（501だった過去の記録を直すときに、501のまま保存できるように）
+            'games' => $this->gamesFor($score),
         ]);
     }
 
     public function update(Request $request, DartScore $score): RedirectResponse
     {
         // プレイした人は変えられない（まちがえたときは、消して入れ直す）
-        $score->update($this->validateScore($request));
+        $score->update($this->validateScore($request, $this->gamesFor($score)));
 
         return redirect()->route('staff.scores.index')->with('status', "記録（No.{$score->id}）を修正しました。");
+    }
+
+    /**
+     * 記録を直すときに選べるゲーム。いま選べるゲームに、その記録のゲームを足す。
+     *
+     * @return list<DartsGame>
+     */
+    private function gamesFor(DartScore $score): array
+    {
+        $games = DartsGame::available();
+
+        return in_array($score->game, $games, true)
+            ? $games
+            : array_values(array_filter(DartsGame::cases(), fn (DartsGame $g) => in_array($g, $games, true) || $g === $score->game));
     }
 
     public function destroy(DartScore $score): RedirectResponse
@@ -157,16 +172,19 @@ class ScoreController extends Controller
     /**
      * スコアの入力チェック。
      *
+     * @param  list<DartsGame>  $games  選べるゲーム
      * @return array{game: int, darts_thrown: int, remaining_points: int}
      */
-    private function validateScore(Request $request): array
+    private function validateScore(Request $request, array $games): array
     {
+        $labels = implode(' / ', array_map(fn (DartsGame $g) => $g->label(), $games));
+
         $data = $request->validate([
-            'game' => ['required', 'integer', Rule::in(array_column(DartsGame::cases(), 'value'))],
+            'game' => ['required', 'integer', Rule::in(array_column($games, 'value'))],
             'darts_thrown' => ['required', 'integer', 'between:1,999'],
             'remaining_points' => ['required', 'integer', 'min:0'],
         ], [
-            'game' => 'ゲーム（301 / 501）を選んでください。',
+            'game' => "ゲーム（{$labels}）を選んでください。",
             'darts_thrown' => '投げた本数は、1〜999の数字で入力してください。',
             'remaining_points' => '残りの点数は、0以上の数字で入力してください。',
         ]);

@@ -4,12 +4,13 @@
     // そのまま {{ }} に渡すと、配列は文字にできずに画面が500エラーになるため。
     $oldNumber = fn (string $key, int|string|null $default) => is_numeric($value = old($key, $default)) ? $value : $default;
 
-    $currentGame = (int) $oldNumber('game', $score?->game->value ?? 301);
+    // 選べるゲームが1つだけ（2026年度は301だけ）なら、それを選んだ状態にする
+    $currentGame = (int) $oldNumber('game', $score?->game->value ?? $games[0]->value);
 @endphp
 
 <fieldset>
     <legend class="field-label">ゲーム</legend>
-    <div class="grid grid-cols-2 gap-3">
+    <div @class(['grid gap-3', 'grid-cols-2' => count($games) > 1])>
         @foreach ($games as $game)
             <label class="flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-white px-3 text-lg font-black tabular-nums ring-1 ring-slate-300 has-checked:bg-indigo-50 has-checked:text-indigo-800 has-checked:ring-2 has-checked:ring-indigo-600">
                 <input type="radio" name="game" value="{{ $game->value }}" class="sr-only" required
@@ -28,7 +29,7 @@
     </div>
     <div>
         <label for="remaining_points" class="field-label">残りの点数</label>
-        <input id="remaining_points" name="remaining_points" type="number" inputmode="numeric" min="0" max="501" required
+        <input id="remaining_points" name="remaining_points" type="number" inputmode="numeric" min="0" max="{{ max(array_map(fn ($g) => $g->startPoints(), $games)) }}" required
             value="{{ $oldNumber('remaining_points', $score?->remaining_points) }}" class="field-input">
     </div>
 </div>
