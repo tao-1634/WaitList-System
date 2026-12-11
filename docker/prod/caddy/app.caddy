@@ -1,0 +1,35 @@
+# どのモード（ip / domain）でも共通の、サイトの中身の設定。
+
+# CSS・JS・画像は、この中から配る（public フォルダの中身だけ。.env などは入っていない）
+root * /srv/public
+encode zstd gzip
+
+# 「.」で始まるファイル（.htaccess など）は出さない
+@dotfiles path_regexp dotfiles (^|/)\.
+respond @dotfiles 404
+
+# セキュリティのためのヘッダー
+header {
+    # HTTPSでしか開かせない（ドメインのときに効く。IPアドレスのときはブラウザが無視する）
+    Strict-Transport-Security "max-age=86400"
+    # ファイルの種類を、ブラウザに推測させない
+    X-Content-Type-Options "nosniff"
+    # ほかのサイトの中に埋め込ませない（クリックジャッキング対策）
+    X-Frame-Options "DENY"
+    # ほかのサイトに移るとき、URLの途中（同行者用QRの文字列など）を送らない
+    Referrer-Policy "strict-origin-when-cross-origin"
+    # カメラはこのサイトでだけ使う。マイクと位置情報は使わない
+    Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+    # Webサーバーの名前を知らせない
+    -Server
+}
+
+# ビルドしたCSS・JS（ファイル名に中身から作った文字列が入っている）は、長く保存させる
+@build path /build/*
+header @build Cache-Control "public, max-age=31536000, immutable"
+
+# PHPの処理は app コンテナ（PHP-FPM）に渡す。app の中のファイルの場所を root で教える
+php_fastcgi app:9000 {
+    root /var/www/html/public
+}
+file_server

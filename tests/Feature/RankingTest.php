@@ -1,0 +1,475 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DartsGame;
+use App\Enums\GameType;
+use App\Models\DartScore;
+use App\Models\User;
+use App\Services\RankingService;
+use App\Services\ReservationService;
+use App\Services\VisitSummary;
+use App\Support\Csv;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * ダーツのスコア入力・ランキング・集計のテスト。
+ */
+class RankingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function score(User $user, DartsGame $game, int $darts, int $remaining): DartScore
+    {
+        $score = new DartScore(['game' => $game, 'darts_thrown' => $darts, 'remaining_points' => $remaining]);
+        $score->user()->associate($user);
+        $score->save();
+
+        return $score;
+    }
+
+    private function staff(): User
+    {
+        return User::factory()->staff()->create(['nickname' => 'staff01']);
+    }
+
+    public function test_pp_dは獲得点数を投げた本数で割った値(): void
+    {
+        $user = User::factory()->create();
+
+        // 301を21本で上がり → 301 ÷ 21 = 14.3333…
+        $finished = $this->score($user, DartsGame::Game301, 21, 0);
+        $this->assertSame(301, $finished->points_scored);
+        $this->assertSame(14.3333, $finished->ppd);
+        $this->assertTrue($finished->finished());
+
+        // 501を24本投げて残り141 → (501 − 141) ÷ 24 = 15
+        $unfinished = $this->score($user, DartsGame::Game501, 24, 141);
+        $this->assertSame(360, $unfinished->points_scored);
+        $this->assertSame(15.0, $unfinished->ppd);
+        $this->assertSame(45.0, $unfinished->perRound()); // 1ラウンド平均 = PPD × 3
+        $this->assertFalse($unfinished->finished());
+    }
+
+    public function test_ランキングは自己ベストで決まり301と501をまとめる(): void
+    {
+        [$a, $b, $c] = User::factory()->count(3)->create()->all();
+
+        $this->score($a, DartsGame::Game301, 30, 0);    // 10.03
+        $this->score($a, DartsGame::Game501, 24, 21);   // 20.00 ← Aの自己ベスト
+        $this->score($a, DartsGame::Game301, 30, 151);  //  5.00
+        $this->score($b, DartsGame::Game301, 21, 0);    // 14.33
+        $this->score($c, DartsGame::Game501, 30, 0);    // 16.70
+
+        $ranking = app(RankingService::class)->all();
+
+        $this->assertSame([$a->id, $c->id, $b->id], $ranking->map(fn ($e) => $e['user']->id)->all());
+        $this->assertSame([1, 2, 3], $ranking->pluck('rank')->all());
+        $this->assertSame(20.0, $ranking[0]['best']->ppd);
+        $this->assertSame(DartsGame::Game501, $ranking[0]['best']->game);
+        $this->assertSame(3, $ranking[0]['plays']);
+
+        $this->assertSame(3, app(RankingService::class)->entryOf($b)['rank']);
+        $this->assertNull(app(RankingService::class)->entryOf(User::factory()->create()));
+        $this->assertCount(2, app(RankingService::class)->top(2));
+    }
+
+    public function test_同じ_pp_dの人は同じ順位になる(): void
+    {
+        [$a, $b, $c, $d] = User::factory()->count(4)->create()->all();
+
+        $this->score($a, DartsGame::Game301, 15, 1);   // 20.00
+        $this->score($b, DartsGame::Game501, 24, 21);  // 20.00（Aと同じ）
+        $this->score($c, DartsGame::Game501, 24, 21);  // 20.00（Aと同じ）
+        $this->score($d, DartsGame::Game301, 30, 1);   // 10.00
+
+        $this->assertSame([1, 1, 1, 4], app(RankingService::class)->all()->pluck('rank')->all());
+    }
+
+    public function test_スタッフが選んだ人のスコアを記録できる(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $staff = $this->staff();
+
+        $this->actingAs($staff)
+            ->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0])
+            ->assertRedirect(route('staff.scores.index'))
+            ->assertSessionHas('status');
+
+        $score = DartScore::firstOrFail();
+        $this->assertTrue($score->user->is($player));
+        $this->assertTrue($score->recorder->is($staff));
+        $this->assertSame(14.3333, $score->ppd);
+
+        $this->get('/staff/scores')->assertOk()->assertSee('たろう')->assertSee('14.33');
+    }
+
+    public function test_会員証_q_rの中身からプレイした人を調べられる(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $staff = $this->staff();
+        $this->actingAs($staff);
+
+        $this->postJson('/staff/scores/player', ['code' => $player->qr_token])
+            ->assertOk()
+            ->assertExactJson(['ok' => true, 'id' => $player->id, 'nickname' => 'たろう']);
+
+        // 関係のないQR、スタッフのQR、ニックネームの文字では見つからない
+        $this->postJson('/staff/scores/player', ['code' => 'https://example.com/'])->assertStatus(422)->assertJson(['ok' => false]);
+        $this->postJson('/staff/scores/player', ['code' => $staff->qr_token])->assertStatus(422);
+        $this->postJson('/staff/scores/player', ['code' => 'たろう'])->assertStatus(422);
+    }
+
+    public function test_スコア入力の画面は手入力ではなくボタンと_q_r読み取りで選ぶ(): void
+    {
+        $playing = User::factory()->create(['nickname' => 'プレイ中の人']);
+        $other = User::factory()->create(['nickname' => '関係ない人']);
+        $service = app(ReservationService::class);
+        $service->create($playing, GameType::Darts, 2);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($playing->qr_token);
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('data-player-id="'.$playing->id.'"', false)
+            ->assertDontSee('data-player-id="'.$other->id.'"', false)
+            ->assertSee('会員証QRを読み取る')
+            ->assertDontSee('name="player"', false)
+            ->assertDontSee('<datalist', false);
+    }
+
+    public function test_スコア入力に配列を送りつけても画面がエラーにならない(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($this->staff());
+
+        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+
+        // 数字や文字のはずの項目に、配列（player_id[]=1 のような形）を送る。
+        // 入力エラーで元の画面に戻ったとき、その画面が500エラーにならないこと。
+        foreach (['player_id', 'game', 'darts_thrown', 'remaining_points'] as $field) {
+            $this->from('/staff/scores')
+                ->post('/staff/scores', [$field => ['1', '2']] + $valid)
+                ->assertRedirect('/staff/scores')
+                ->assertSessionHasErrors($field);
+
+            $this->get('/staff/scores')->assertOk();
+        }
+
+        // 修正の画面も同じ
+        $score = $this->score($player, DartsGame::Game301, 21, 0);
+        foreach (['game', 'darts_thrown', 'remaining_points'] as $field) {
+            $this->from("/staff/scores/{$score->id}/edit")
+                ->put("/staff/scores/{$score->id}", [$field => ['1', '2']] + $valid)
+                ->assertSessionHasErrors($field);
+
+            $this->get("/staff/scores/{$score->id}/edit")->assertOk();
+        }
+
+        $this->assertSame(1, DartScore::count());
+    }
+
+    public function test_直前に同じ人の記録があると保存する前に確認を出す(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($this->staff());
+        $input = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $first = DartScore::firstOrFail();
+
+        // 3分後に、ほかのスタッフが同じゲームを記録しようとした → 保存せずに、確認を出して戻す
+        $this->travel(3)->minutes();
+        $this->post('/staff/scores', $input)
+            ->assertRedirect(route('staff.scores.index'))
+            ->assertSessionHas('duplicate.player_id', $player->id)
+            ->assertSessionHasInput('darts_thrown', 21);
+        $this->assertSame(1, DartScore::count());
+
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('たろう様は、3分前に記録があります。まだ保存していません。')
+            ->assertSee("No.{$first->id}")
+            ->assertSee('301・21本・残り0・PPD 14.33')
+            ->assertSee('name="confirm_duplicate_for" value="'.$player->id.'"', false)
+            ->assertSee('それでも記録する');
+
+        // 別のゲームだったので「それでも記録する」→ 保存される
+        $this->post('/staff/scores', $input + ['confirm_duplicate_for' => $player->id])->assertSessionHas('status');
+        $this->assertSame(2, DartScore::count());
+    }
+
+    public function test_確認は選んだ人が変わったら引き継がない(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $hanako = User::factory()->create(['nickname' => 'はなこ']);
+        $this->actingAs($this->staff());
+        $score = fn (User $u, array $extra = []) => $this->post('/staff/scores', ['player_id' => $u->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0] + $extra);
+
+        $score($taro);
+        $score($hanako);
+
+        // たろうさんの確認のIDを付けたまま、はなこさんを記録しようとしても、確認は省かれない
+        $score($hanako, ['confirm_duplicate_for' => $taro->id])->assertSessionHas('duplicate.player_id', $hanako->id);
+        // 配列などのでたらめな値でも、確認は省かれない
+        $score($hanako, ['confirm_duplicate_for' => [$hanako->id]])->assertSessionHas('duplicate.player_id', $hanako->id);
+        $this->assertSame(2, DartScore::count());
+    }
+
+    public function test_時間がたっていれば確認は出ない(): void
+    {
+        $player = User::factory()->create();
+        $this->actingAs($this->staff());
+        $input = ['player_id' => $player->id, 'game' => 501, 'darts_thrown' => 30, 'remaining_points' => 0];
+
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $this->travel(6)->minutes();
+        $this->post('/staff/scores', $input)->assertSessionHas('status')->assertSessionMissing('duplicate');
+        $this->assertSame(2, DartScore::count());
+
+        // 設定を 0 にすると、確認しない
+        config(['ticket.score_duplicate_minutes' => 0]);
+        $this->post('/staff/scores', $input)->assertSessionHas('status');
+        $this->assertSame(3, DartScore::count());
+    }
+
+    public function test_候補のボタンに今回の来店で記録した回数と時刻が出る(): void
+    {
+        $this->travelTo('2026-12-18 13:00:00');
+        $service = app(ReservationService::class);
+        $player = User::factory()->create(['nickname' => 'たろう']);
+
+        // 前回の来店の記録（数えない）
+        $this->score($player, DartsGame::Game301, 21, 0);
+        $this->travel(1)->hours();
+
+        $service->create($player, GameType::Darts, 1);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($player->qr_token);
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/scores')->assertOk()->assertDontSee('記録1回');
+
+        $this->travel(10)->minutes();
+        $this->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0]);
+
+        // 直前（5分以内）の記録は、黄色で目立たせる
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('記録1回・最後 14:10')
+            ->assertSee('bg-amber-400', false);
+
+        // 時間がたつと、黄色ではなくなる
+        $this->travel(6)->minutes();
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('記録1回・最後 14:10')
+            ->assertDontSee('bg-amber-400 font-bold', false);
+    }
+
+    public function test_スコアの入力チェック(): void
+    {
+        $player = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($staff = $this->staff());
+
+        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+
+        // いない人
+        $this->post('/staff/scores', ['player_id' => 999999] + $valid)->assertSessionHasErrors('player_id');
+        // だれも選んでいない
+        $this->post('/staff/scores', ['player_id' => ''] + $valid)->assertSessionHasErrors('player_id');
+        // ニックネームの手入力は受け付けない
+        $this->post('/staff/scores', ['player' => 'たろう'] + array_diff_key($valid, ['player_id' => 0]))->assertSessionHasErrors('player_id');
+        // スタッフのアカウントには記録できない
+        $this->post('/staff/scores', ['player_id' => $staff->id] + $valid)->assertSessionHasErrors('player_id');
+        // 301・501以外
+        $this->post('/staff/scores', ['game' => 701] + $valid)->assertSessionHasErrors('game');
+        // 本数が0
+        $this->post('/staff/scores', ['darts_thrown' => 0] + $valid)->assertSessionHasErrors('darts_thrown');
+        // 残りがスタートの点数より多い
+        $this->post('/staff/scores', ['remaining_points' => 302] + $valid)->assertSessionHasErrors('remaining_points');
+        // 残りがマイナス
+        $this->post('/staff/scores', ['remaining_points' => -1] + $valid)->assertSessionHasErrors('remaining_points');
+        // 5本で301点は取れない（1投の最大は60点）
+        $this->post('/staff/scores', ['darts_thrown' => 5] + $valid)->assertSessionHasErrors('darts_thrown');
+
+        $this->assertSame(0, DartScore::count());
+
+        // 6本で301点は、理論上ありえるので通る
+        $this->post('/staff/scores', ['darts_thrown' => 6] + $valid)->assertSessionHasNoErrors();
+        $this->assertSame(1, DartScore::count());
+    }
+
+    public function test_スコアの修正と削除(): void
+    {
+        $score = $this->score(User::factory()->create(), DartsGame::Game301, 21, 0);
+        $this->actingAs($this->staff());
+
+        $this->get("/staff/scores/{$score->id}/edit")->assertOk();
+
+        $this->put("/staff/scores/{$score->id}", ['game' => 501, 'darts_thrown' => 30, 'remaining_points' => 51])
+            ->assertRedirect(route('staff.scores.index'));
+
+        $score->refresh();
+        $this->assertSame(DartsGame::Game501, $score->game);
+        $this->assertSame(450, $score->points_scored); // 修正すると、獲得点数とPPDも計算し直される
+        $this->assertSame(15.0, $score->ppd);
+
+        $this->delete("/staff/scores/{$score->id}")->assertRedirect(route('staff.scores.index'));
+        $this->assertSame(0, DartScore::count());
+    }
+
+    public function test_参加者はスコア入力と集計を開けず操作もできない(): void
+    {
+        $guest = User::factory()->create(['nickname' => 'たろう']);
+        $score = $this->score($guest, DartsGame::Game301, 30, 0);
+
+        $this->actingAs($guest);
+        $this->get('/staff/scores')->assertForbidden();
+        $this->get('/staff/summary')->assertForbidden();
+        $this->get('/staff/summary/ranking.csv')->assertForbidden();
+        $this->get('/staff/summary/scores.csv')->assertForbidden();
+        $this->get("/staff/scores/{$score->id}/edit")->assertForbidden();
+
+        // 自分で良いスコアを入れたり、書き換えたり、消したりはできない
+        $this->post('/staff/scores', ['player_id' => $score->user_id, 'game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->postJson('/staff/scores/player', ['code' => 'x'])->assertForbidden();
+        $this->put("/staff/scores/{$score->id}", ['game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->delete("/staff/scores/{$score->id}")->assertForbidden();
+
+        $this->assertSame(1, DartScore::count());
+        $this->assertSame(10.0333, $score->fresh()->ppd);
+    }
+
+    public function test_ランキングのページに上位と自分の順位が出る(): void
+    {
+        $me = User::factory()->create(['nickname' => 'わたし']);
+        $rival = User::factory()->create(['nickname' => 'ライバル']);
+
+        $this->actingAs($me);
+        $this->get('/ranking')->assertOk()->assertSee('まだ誰の記録もありません');
+
+        $this->score($rival, DartsGame::Game501, 24, 21); // 20.00
+        $this->get('/ranking')->assertOk()->assertSee('ライバル')->assertSee('20.00')->assertSee('まだ記録がありません');
+
+        $this->score($me, DartsGame::Game301, 21, 0); // 14.33
+        $this->get('/ranking')->assertOk()
+            ->assertSee('あなたの成績')
+            ->assertSee('14.33')
+            ->assertSeeInOrder(['ライバル', 'わたし']);
+    }
+
+    public function test_ランキングのページは上位10人まで(): void
+    {
+        $users = User::factory()->count(12)->create();
+        foreach ($users as $i => $user) {
+            // 1人目がいちばん高く、12人目がいちばん低い
+            $this->score($user, DartsGame::Game301, 20 + $i, 0);
+        }
+
+        $this->actingAs($users[11]);
+        $response = $this->get('/ranking')->assertOk();
+
+        $response->assertSee($users[9]->nickname);       // 10位は出る
+        $response->assertDontSee($users[10]->nickname);  // 11位は出ない
+        $response->assertSee('12');                      // 自分（12位）の順位は出る
+    }
+
+    public function test_ランキングはマイページとは別のページにある(): void
+    {
+        $me = User::factory()->create(['nickname' => 'わたし']);
+        $this->score($me, DartsGame::Game301, 21, 0);
+
+        $this->get('/ranking')->assertRedirect(route('login'));
+
+        $this->actingAs($me);
+        // マイページにはランキングの中身を出さず、メニューのリンクだけ
+        $this->get('/dashboard')->assertOk()
+            ->assertSee(route('ranking'))
+            ->assertDontSee('あなたの成績');
+
+        // スタッフは参加者むけのページではなく、集計ページで見る
+        $this->actingAs($this->staff());
+        $this->get('/ranking')->assertRedirect(route('staff.index'));
+    }
+
+    public function test_ランキングを見ているときに呼ばれたらお知らせが出る(): void
+    {
+        $me = User::factory()->create();
+        app(ReservationService::class)->create($me, GameType::Darts, 1);
+
+        $this->actingAs($me);
+        $this->get('/ranking')->assertOk()->assertDontSee('お呼び出し済みです');
+
+        app(ReservationService::class)->callNext(GameType::Darts);
+        $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
+    }
+
+    public function test_集計ページに全員のランキングと来店の集計が出る(): void
+    {
+        $this->travelTo('2026-12-18 10:00:00');
+
+        $service = app(ReservationService::class);
+        $users = User::factory()->count(12)->create();
+        foreach ($users as $i => $user) {
+            $this->score($user, DartsGame::Game301, 20 + $i, 0);
+        }
+
+        // ダーツ: 3組発行 → 1組は入店、1組はキャンセル、1組は順番待ちのまま
+        $entered = $service->create($users[0], GameType::Darts, 3);
+        $cancelled = $service->create($users[1], GameType::Darts, 2);
+        $service->create($users[2], GameType::Darts, 1);
+        $service->cancel($cancelled->user, $cancelled->game_type);
+
+        $this->travel(12)->minutes();
+        $service->callNext(GameType::Darts);
+        $service->checkIn($entered->user->qr_token);
+
+        $rows = app(VisitSummary::class)->rows();
+        $this->assertCount(1, $rows);
+        $this->assertSame('2026-12-18', $rows[0]['date']);
+        $this->assertSame(GameType::Darts, $rows[0]['game']);
+        $this->assertSame(3, $rows[0]['issued']);
+        $this->assertSame(1, $rows[0]['entered_groups']);
+        $this->assertSame(3, $rows[0]['entered_people']);
+        $this->assertSame(1, $rows[0]['cancelled']);
+        $this->assertSame(0, $rows[0]['absent']);
+        $this->assertSame(12.0, $rows[0]['average_wait_minutes']);
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/summary')->assertOk()
+            ->assertSee($users[11]->nickname) // 集計ページは11位以下も全員出る
+            ->assertSee('12.0分');
+    }
+
+    public function test_cs_vをダウンロードできる(): void
+    {
+        $user = User::factory()->create(['nickname' => 'たろう']);
+        $this->score($user, DartsGame::Game301, 21, 0);
+        $this->actingAs($this->staff());
+
+        $ranking = $this->get('/staff/summary/ranking.csv')->assertOk()->assertDownload();
+        $csv = $ranking->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv); // Excelで文字化けしないための目印（BOM）
+        $this->assertStringContainsString('順位,ニックネーム,PPD', $csv);
+        $this->assertStringContainsString('1,たろう,14.33,43.00,301,301,21,1,', $csv);
+
+        $scores = $this->get('/staff/summary/scores.csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('たろう,301,21,0,301,14.33', $csv = $scores);
+    }
+
+    public function test_cs_vでは数式として実行されそうな文字列を無害化する(): void
+    {
+        $this->assertSame("'=1+1", Csv::safe('=1+1'));
+        $this->assertSame("'-taro", Csv::safe('-taro'));
+        $this->assertSame("'+81", Csv::safe('+81'));
+        $this->assertSame("'@cmd", Csv::safe('@cmd'));
+        $this->assertSame('taro', Csv::safe('taro'));
+        $this->assertSame(-5, Csv::safe(-5)); // 数値はそのまま
+
+        // ニックネームが - で始まる人がいても、CSVでは ' が付く
+        $user = User::factory()->create(['nickname' => '-taro']);
+        $this->score($user, DartsGame::Game301, 21, 0);
+
+        $csv = $this->actingAs($this->staff())->get('/staff/summary/ranking.csv')->streamedContent();
+        $this->assertStringContainsString("1,'-taro,", $csv);
+    }
+}

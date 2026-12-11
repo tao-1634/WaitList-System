@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GameType;
+use App\Enums\ReservationStatus;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Str;
+
+class Reservation extends Model
+{
+    /** @var list<string> */
+    protected $fillable = [
+        'game_type',
+        'party_size',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'game_type' => GameType::class,
+            'status' => ReservationStatus::class,
+            'party_size' => 'integer',
+            'called_at' => 'datetime',
+            'arrived_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+            'checked_out_at' => 'datetime',
+            'member_checked_out_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    /** 同行者用QRコードに入れる文字列は、表示するとき以外に使わないので、配列やJSONにしたときは隠す */
+    protected $hidden = ['invite_token'];
+
+    protected static function booted(): void
+    {
+        // 整理券を発行するときに、同行者用QRコードの中身（推測できないランダムな文字列）を作る
+        static::creating(function (Reservation $reservation) {
+            $reservation->invite_token ??= Str::random(40);
+        });
+    }
+
+    /** 代表者（整理券を受け取った人） */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** 同行者（同行者用QRコードを読んで、この整理券に参加した人） */
+    public function companions(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'reservation_companions')->withTimestamps()->orderByPivot('id');
+    }
+
+    /** 同行者として参加できる人数の上限（代表者を除いた人数） */
+    public function companionLimit(): int
+    {
+        return max(0, $this->party_size - 1);
+    }
+
+    /**
+     * ステータスを変えるときは、必ずこのメソッドを通す。
+     * UNIQUE制約用の列（active_user_id。マイグレーション参照）を、ステータスと一緒に更新するため。
+     */
+    public function applyStatus(ReservationStatus $status): void
+    {
+        $this->status = $status;
+        $this->active_user_id = $status->isActive() ? $this->user_id : null;
+    }
+
+    /**
+     * プレイの終了予定（入店日時 ＋ 1回のプレイ時間）。
+     * プレイ時間が決まっていないゲームや、まだ入店していないときは null。
+     */
+    public function playEndsAt(): ?CarbonInterface
+    {
+        $minutes = $this->game_type->playMinutes();
+
+        if ($minutes === null || $this->checked_in_at === null) {
+            return null;
+        }
+
+        return $this->checked_in_at->copy()->addMinutes($minutes);
+    }
+
+    /**
+     * 呼び出しの期限（called_at ＋ 30分）。呼び出し中でなければ null。
+     * 到着済み（arrived）になったら期限は止まるので、これも null。
+     */
+    public function callDeadline(): ?CarbonInterface
+    {
+        if ($this->status !== ReservationStatus::Calling || $this->called_at === null) {
+            return null;
+        }
+
+        return $this->called_at->copy()->addMinutes((int) config('ticket.call_timeout_minutes'));
+    }
+}

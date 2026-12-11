@@ -1,0 +1,82 @@
+<?php
+
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CompanionController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RankingController;
+use App\Http\Controllers\ReservationController;
+use App\Http\Controllers\Staff\QueueController;
+use App\Http\Controllers\Staff\ScanController;
+use App\Http\Controllers\Staff\ScoreController;
+use App\Http\Controllers\Staff\SummaryController;
+use Illuminate\Support\Facades\Route;
+
+// トップページ。未ログインならアカウント作成へ、ログイン済みなら自分の画面へ。
+Route::get('/', function () {
+    return match (true) {
+        auth()->guest() => redirect()->route('register'),
+        auth()->user()->isStaff() => redirect()->route('staff.index'),
+        default => redirect()->route('dashboard'),
+    };
+})->name('home');
+
+// ---- 未ログインの人だけ ----
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [RegisterController::class, 'create'])->name('register');
+    // throttle:30,1 = 同じIPアドレスから1分に30回まで。
+    // 学校のWi-Fiでは全員が同じIPに見えることがあるので、厳しくしすぎない。
+    Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:30,1');
+
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store']);
+});
+
+Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+
+// ---- 参加者 ----
+Route::middleware(['auth', 'guest.role'])->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
+    Route::get('/dashboard/status', [DashboardController::class, 'status'])->name('dashboard.status');
+
+    Route::get('/ranking', [RankingController::class, 'show'])->name('ranking');
+
+    Route::get('/reservations/create', [ReservationController::class, 'create'])->name('reservations.create');
+    Route::post('/reservations', [ReservationController::class, 'store'])->name('reservations.store');
+    Route::post('/reservations/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
+
+    // 同行者。/join/{token} は、代表者のマイページに出る「同行者用QRコード」の中身
+    Route::get('/join/{token}', [CompanionController::class, 'show'])->name('companions.show');
+    Route::post('/join/{token}', [CompanionController::class, 'store'])->name('companions.store');
+    Route::post('/companions/leave', [CompanionController::class, 'leave'])->name('companions.leave');
+    Route::delete('/companions/{companion}', [CompanionController::class, 'remove'])->name('companions.remove');
+});
+
+// ---- 店舗スタッフ ----
+Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(function () {
+    Route::get('/', [QueueController::class, 'index'])->name('index');
+    Route::get('/board', [QueueController::class, 'board'])->name('board');
+    Route::post('/call/{game}', [QueueController::class, 'call'])->name('call');
+    Route::post('/reservations/{reservation}/enter', [QueueController::class, 'enter'])->name('enter');
+    Route::post('/reservations/{reservation}/checkout', [QueueController::class, 'checkOut'])->name('checkout');
+    Route::post('/reservations/{reservation}/absent', [QueueController::class, 'absent'])->name('absent');
+    Route::post('/reservations/{reservation}/members/{member}/checkout', [QueueController::class, 'checkOutMember'])->name('members.checkout');
+
+    Route::get('/scan', [ScanController::class, 'show'])->name('scan');
+    // スキャンのためだけの画面（カメラを画面いっぱいに出す。ヘッダーやメニューは出さない）
+    Route::get('/scan/full', [ScanController::class, 'full'])->name('scan.full');
+    Route::post('/checkin', [ScanController::class, 'store'])->name('checkin');
+
+    // ダーツのスコア入力
+    Route::get('/scores', [ScoreController::class, 'index'])->name('scores.index');
+    Route::post('/scores', [ScoreController::class, 'store'])->name('scores.store');
+    Route::post('/scores/player', [ScoreController::class, 'player'])->name('scores.player');
+    Route::get('/scores/{score}/edit', [ScoreController::class, 'edit'])->name('scores.edit');
+    Route::put('/scores/{score}', [ScoreController::class, 'update'])->name('scores.update');
+    Route::delete('/scores/{score}', [ScoreController::class, 'destroy'])->name('scores.destroy');
+
+    // 集計
+    Route::get('/summary', [SummaryController::class, 'index'])->name('summary');
+    Route::get('/summary/ranking.csv', [SummaryController::class, 'rankingCsv'])->name('summary.ranking-csv');
+    Route::get('/summary/scores.csv', [SummaryController::class, 'scoresCsv'])->name('summary.scores-csv');
+});

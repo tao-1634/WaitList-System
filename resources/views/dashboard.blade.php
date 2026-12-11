@@ -1,0 +1,242 @@
+@extends('layouts.app')
+
+@section('title', 'マイページ')
+
+@php
+    use App\Enums\ReservationStatus;
+@endphp
+
+@section('content')
+    {{--
+        デザインはチーム（5.1 担当）の festival-theme.css / dashboard.css。
+        id="dashboard" と data-* は resources/js/dashboard.js が使う（数秒おきに状態を確認し、変わったら読み直す）。
+        並び順（HTMLの順）は、スマホで上から見る順。パソコンでは2列になる（左：整理券・同行者、右：会員証QR）。
+    --}}
+    {{--
+        ダーツとミニゲームの整理券は、1枚ずつ同時に持てる。持っている整理券を1枚ずつカードにして並べる
+        （呼び出し中のものが先。DashboardController::show の $entries）。
+    --}}
+    <section id="dashboard" class="dashboard-content"
+        data-status-url="{{ route('dashboard.status') }}"
+        data-state="{{ $stateKey }}"
+        data-members="{{ $membersKey }}"
+        data-interval="{{ config('ticket.poll_interval_seconds') }}"
+        aria-label="マイページ">
+
+        <div class="dashboard-heading">
+            {{-- 見出しの「マイページ」は、上のメニューと重なるので出さない（ページの名前はタブのタイトルに出る） --}}
+            <p>{{ $user->nickname }} さんの整理券です。</p>
+        </div>
+
+        @include('partials.guest-nav')
+
+        @php
+            // 左の列（パソコン）に並ぶカードの数：整理券 ＋ 同行者の登録 ＋ 整理券を受け取る。会員証QRはこの行数ぶん右に伸ばす
+            $leftCards = $entries->count()
+                + $entries->filter(fn ($e) => $e['own'] && $e['ticket']->companionLimit() > 0)->count()
+                + ($availableGames ? 1 : 0);
+        @endphp
+        <div class="dashboard-grid" style="--rows: {{ max(1, $leftCards) }}">
+
+        @foreach ($entries as $entry)
+            @php
+                $ticket = $entry['ticket'];
+                $own = $entry['own'];
+                $waitingAhead = $entry['waitingAhead'];
+                $inviteUrl = $entry['inviteUrl'];
+                $inviteQrSvg = $entry['inviteQrSvg'];
+                $game = $ticket->game_type;
+            @endphp
+
+            {{-- ---- 整理券（いちばん大事なので、いちばん上に出す）。同行者には、組の整理券を出す ---- --}}
+            <section class="dashboard-card queue-card" aria-labelledby="ticket-status-title-{{ $ticket->id }}">
+                <div class="dashboard-card-heading">
+                    <p class="eyebrow">YOUR PLACE IN LINE</p>
+                    <h2 id="ticket-status-title-{{ $ticket->id }}">{{ $game->label() }}の整理券</h2>
+                    @unless ($own)
+                        <p>
+                            <span class="mr-1 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-800">同行者として参加中</span>
+                            <span class="font-bold text-slate-700">{{ $ticket->user->nickname }}様の組</span>
+                        </p>
+                    @endunless
+                </div>
+
+                <div class="queue-number-card">
+                    <span>整理番号</span>
+                    <strong class="tabular-nums">{{ $ticket->id }}</strong>
+                    <span class="ticket-game">{{ $game->label() }}・{{ $ticket->party_size }}名</span>
+                </div>
+
+                @include('partials.ticket-status', ['isCompanion' => ! $own])
+
+                @if ($own)
+                    {{-- 取り消せるのは、店に到着する前（順番待ち・呼び出し中）だけ。サーバー側の ReservationService::cancel でも同じ判定をしている --}}
+                    @if (in_array($ticket->status, [ReservationStatus::Reserved, ReservationStatus::Calling], true))
+                        <form method="POST" action="{{ route('reservations.cancel') }}" class="mt-4"
+                            onsubmit="return confirm(@js("{$game->label()}の整理券を取り消します。よろしいですか？"));">
+                            @csrf
+                            <input type="hidden" name="game_type" value="{{ $game->value }}">
+                            <button type="submit" class="btn btn-danger w-full">{{ $game->label() }}の整理券を取り消す</button>
+                        </form>
+                    @endif
+                @else
+                    <p class="ticket-status-message">入店のときは、あなたの会員証QRでも、代表の{{ $ticket->user->nickname }}様の会員証QRでも照合できます。</p>
+                    {{-- まちがえて参加したときに抜けられる。プレイ中は抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
+                    @if ($ticket->status !== ReservationStatus::Entering)
+                        <form method="POST" action="{{ route('companions.leave') }}" class="mt-4"
+                            onsubmit="return confirm('この組から抜けます。よろしいですか？');">
+                            @csrf
+                            <input type="hidden" name="game_type" value="{{ $game->value }}">
+                            <button type="submit" class="btn btn-quiet w-full">この組から抜ける</button>
+                        </form>
+                    @endif
+                @endif
+            </section>
+
+            {{-- 会員証QR。呼ばれたらすぐ見せられるように、最初の整理券（呼び出し中のものが先）のすぐ下に出す --}}
+            @if ($loop->first)
+                @include('partials.member-qr')
+            @endif
+
+            {{-- ---- 同行者の登録（代表者で、2名以上の組のときだけ） ---- --}}
+            @if ($own && $ticket->companionLimit() > 0)
+                {{-- data-companions は dashboard.js で使う（同行者が参加したら、自動で読み直してこの場所を目立たせる） --}}
+                <section id="companions-{{ $ticket->id }}" data-companions class="dashboard-card companions-card scroll-mt-4" aria-labelledby="companions-title-{{ $ticket->id }}">
+                    <div class="dashboard-card-heading">
+                        <p class="eyebrow">PARTY MEMBERS</p>
+                        <h2 id="companions-title-{{ $ticket->id }}">同行者の登録（{{ $game->label() }}）</h2>
+                        <p>同じ組の方も登録すると、呼び出しが同行者の方のスマホにも表示されます。ダーツのスコアも記録しやすくなります。</p>
+                    </div>
+
+                    @if ($inviteQrSvg)
+                        {{--
+                            同行者用QRコードは、ボタンを押したときだけ出す。
+                            いつも出しておくと、すぐ上の会員証QRとまちがえやすいため。
+                            <details> は、HTMLに標準で用意されている「開く・閉じる」の部品（JavaScriptは使わない）。
+                        --}}
+                        <details id="invite-details-{{ $ticket->id }}" data-invite-details class="group mt-4">
+                            <summary class="btn btn-primary w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                                <span class="group-open:hidden">同行者用QRコードを表示する</span>
+                                <span class="hidden group-open:inline">同行者用QRコードを閉じる</span>
+                            </summary>
+
+                            {{-- 会員証QRと見分けられるように、点線の枠と色を変える --}}
+                            <div class="mt-4 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50 p-4 text-center">
+                                <p class="font-bold text-indigo-900">同行者用QRコード</p>
+                                <p class="mt-1 text-xs text-indigo-900">
+                                    同じ組の方に、スマホのカメラで読み取ってもらってください。<br>
+                                    お店のスタッフに見せるQRコードではありません。
+                                </p>
+                                <div class="mx-auto mt-3 w-48 max-w-full rounded-lg bg-[#fff] p-2 [&>svg]:h-auto [&>svg]:w-full">
+                                    {{-- ライブラリが作ったSVG。中身はこのサイトのURL（ランダムな文字列入り）だけなので、そのまま出力してよい。 --}}
+                                    {!! $inviteQrSvg !!}
+                                </div>
+                                <p class="mt-2 text-xs text-slate-500">読み取れないときは、このURLを送ってください</p>
+                                <p class="mt-1 break-all text-xs text-slate-700">{{ $inviteUrl }}</p>
+                            </div>
+                        </details>
+                    @else
+                        @if ($ticket->status === ReservationStatus::Entering)
+                            {{-- 入店したあと。同行者用QRコードは出さない --}}
+                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">入店したため、同行者は追加できません。</p>
+                        @elseif ($ticket->member_checked_out_at)
+                            {{-- スタッフが組の1人を途中退店にしたあと。同行者用QRコードは出さない --}}
+                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">途中退店があったため、同行者は追加できません。</p>
+                        @else
+                            <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
+                        @endif
+                    @endif
+
+                    <h3 class="mt-5 text-sm font-bold text-slate-700">
+                        登録済みの同行者（{{ $ticket->companions->count() }} / {{ $ticket->companionLimit() }}人）
+                    </h3>
+                    <ul class="mt-2 space-y-2">
+                        @forelse ($ticket->companions as $companion)
+                            <li class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                                <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
+                                {{--
+                                    知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる。
+                                    入店したあと（プレイ中）は外せない（サーバー側の ReservationService::removeCompanion でも同じ判定）
+                                --}}
+                                @if ($ticket->status !== ReservationStatus::Entering)
+                                <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
+                                    {{--
+                                        @js は、JavaScript の文字列として安全な形に変換する。
+                                        {{ }} はHTML用のエスケープなので、ここ（onsubmit の中の JavaScript）では足りない
+                                        （ブラウザが &#039; を ' に戻してから JavaScript を動かすため）。
+                                    --}}
+                                    onsubmit="return confirm(@js("{$companion->nickname}様を、同行者から外します。同行者用QRコードは新しいものに変わります。よろしいですか？"));">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-sm font-bold text-rose-700 underline">外す</button>
+                                </form>
+                                @endif
+                            </li>
+                        @empty
+                            <li class="text-sm text-slate-500">まだいません。</li>
+                        @endforelse
+                    </ul>
+                </section>
+            @endif
+        @endforeach
+
+        @if ($entries->isEmpty())
+            {{-- 会員証QR。入店やスコアの記録で見せるので、整理券のボタンより上（パソコンでは左）に出す --}}
+            @include('partials.member-qr')
+        @endif
+
+        {{--
+            ---- まだ受け取れるゲームがあるとき（整理券をまだ持っていない、またはほかのゲームの整理券も受け取れる） ----
+            整理券は、ここでは発行しない。ボタンを押すと、ゲームと人数を選ぶ画面に移る（2段階）。
+            まちがえて押しても、次の画面の「戻る」で引き返せる。
+        --}}
+        @if ($availableGames)
+            @php
+                $availableNames = implode('・', array_map(fn ($g) => $g->label(), $availableGames));
+            @endphp
+            <section class="dashboard-card queue-card" aria-labelledby="reserve-title">
+                <div class="dashboard-card-heading">
+                    <p class="eyebrow">TICKET RESERVATION</p>
+                    @if ($entries->isEmpty())
+                        <h2 id="reserve-title">整理券</h2>
+                        <p>{{ $availableNames }}の順番待ちをするときは、代表の方1人が受け取ってください。</p>
+                    @else
+                        <h2 id="reserve-title">{{ $availableNames }}の整理券</h2>
+                        <p>順番を待つあいだに、{{ $availableNames }}の整理券も受け取れます。</p>
+                    @endif
+                </div>
+
+                {{-- 前回の整理券の結果（不在で取り消された、など） --}}
+                @if ($last)
+                    <div class="queue-number-card px-4 text-center">
+                        <span>前回の整理券（{{ $last->id }}番・{{ $last->game_type->label() }}）</span>
+                        <span class="mt-2 text-sm font-bold">
+                            @switch($last->status)
+                                @case(ReservationStatus::Leaving)
+                                    ご利用ありがとうございました。
+                                    @break
+                                @case(ReservationStatus::Absence)
+                                    お呼び出しから{{ config('ticket.call_timeout_minutes') }}分が過ぎたため、取り消されました。
+                                    @break
+                                @default
+                                    取り消しました。
+                            @endswitch
+                        </span>
+                    </div>
+                @endif
+
+                @if ($isOpen)
+                    <a href="{{ route('reservations.create') }}" class="primary-button dashboard-action">
+                        {{ $entries->isEmpty() ? '整理券を受け取る' : "{$availableNames}の整理券を受け取る" }} <span aria-hidden="true">→</span>
+                    </a>
+                @else
+                    <p class="ticket-status-message font-bold text-rose-700">ただいま受付時間外です。</p>
+                    @if ($receptionLabels)
+                        <p class="ticket-status-message">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
+                    @endif
+                @endif
+            </section>
+        @endif
+        </div>
+    </section>
+@endsection
