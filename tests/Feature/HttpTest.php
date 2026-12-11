@@ -156,6 +156,48 @@ class HttpTest extends TestCase
         $this->get('/reservations/create')->assertOk()->assertSee('受付時間外')->assertDontSee('name="game_type"', false);
     }
 
+    public function test_ビリヤードを出店しないときはダーツだけになる(): void
+    {
+        // ビリヤードの整理券が、設定を変える前に1枚だけ発行済み
+        $leftover = app(ReservationService::class)->create(User::factory()->create(['nickname' => 'のこり']), GameType::Billiards, 1);
+
+        config(['ticket.games' => ['darts']]);
+        $this->actingAs($user = User::factory()->create());
+
+        // 店の名前・選択肢からビリヤードが消え、ダーツが最初から選ばれている
+        $this->get('/dashboard')->assertOk()->assertDontSee('ビリヤード');
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('value="darts" required', false)
+            ->assertSee('checked', false)
+            ->assertDontSee('value="billiards"', false)
+            ->assertDontSee('ビリヤード');
+
+        // 古い画面から送られてきても、ビリヤードの整理券は発行しない
+        $this->from('/reservations/create')
+            ->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])
+            ->assertSessionHasErrors('game_type');
+        $this->assertSame(0, $user->reservations()->count());
+
+        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertRedirect(route('dashboard'));
+        $this->assertSame(1, $user->reservations()->count());
+
+        // 店舗画面：残っているビリヤードの整理券は、片付けられるように出す
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/staff')->assertOk()->assertSee('ビリヤード')->assertSee('のこり様');
+
+        // 片付け終わったら、ビリヤードの欄は消える
+        app(ReservationService::class)->cancel($leftover->user);
+        $this->get('/staff')->assertOk()->assertDontSee('ビリヤード');
+    }
+
+    public function test_出店ゲームの設定がまちがっていても全部のゲームを受け付ける(): void
+    {
+        config(['ticket.games' => ['typo']]);
+
+        $this->assertSame(GameType::cases(), GameType::enabled());
+        $this->assertSame('ダーツ＆ビリヤード', GameType::shopName());
+    }
+
     public function test_整理券を受け取る画面は参加者だけが開ける(): void
     {
         $this->get('/reservations/create')->assertRedirect(route('login'));

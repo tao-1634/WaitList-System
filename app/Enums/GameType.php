@@ -4,6 +4,9 @@ namespace App\Enums;
 
 /**
  * ゲーム種別。DBには 'darts' / 'billiards' の文字列で保存する。
+ *
+ * 今年どのゲームを出店するかは .env の TICKET_GAMES で決める（config/ticket.php の games）。
+ * 出店しないゲームも、ここからは消さない。DBに残っている過去の整理券を読めるようにするため。
  */
 enum GameType: string
 {
@@ -23,5 +26,35 @@ enum GameType: string
     public function tables(): int
     {
         return (int) config("ticket.tables.{$this->value}", 1);
+    }
+
+    /** 出店しているか（整理券を発行できるか） */
+    public function isEnabled(): bool
+    {
+        return in_array($this, self::enabled(), true);
+    }
+
+    /**
+     * 出店しているゲーム（並び順は case の順）。
+     *
+     * 設定が空、または知らない名前しか書かれていないときは、全部のゲームを返す。
+     * 書き間違いで「どのゲームも整理券を取れない」状態になるのを防ぐため。
+     *
+     * @return list<self>
+     */
+    public static function enabled(): array
+    {
+        $names = (array) config('ticket.games', []);
+        $games = array_values(array_filter(self::cases(), fn (self $game) => in_array($game->value, $names, true)));
+
+        return $games === [] ? self::cases() : $games;
+    }
+
+    /**
+     * 店の名前に使う、出店ゲームの並び（例：「ダーツ＆ビリヤード」「ダーツ」）。
+     */
+    public static function shopName(string $separator = '＆'): string
+    {
+        return implode($separator, array_map(fn (self $game) => $game->label(), self::enabled()));
     }
 }

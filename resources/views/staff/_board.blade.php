@@ -1,5 +1,5 @@
 {{-- 待機列の本体。ゲームごとに「呼び出し中」「到着済み」「プレイ中」「順番待ち」を並べる。 --}}
-<div class="grid gap-5 md:grid-cols-2">
+<div @class(['grid gap-5', 'md:grid-cols-2' => $board->count() > 1])>
     @foreach ($board as $lane)
         @php
             $game = $lane['game'];

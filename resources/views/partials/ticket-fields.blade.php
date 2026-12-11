@@ -1,11 +1,12 @@
-{{-- 整理券の入力項目（ゲームと人数）。マイページの「整理券を受け取る」フォームで使う。 --}}
+{{-- 整理券の入力項目（ゲームと人数）。マイページの「整理券を受け取る」フォームで使う。
+     出店しているゲームが1つだけのときは、最初から選んだ状態にしておく。 --}}
 <fieldset class="game-picker">
     <legend>ゲーム種別</legend>
     <div class="game-options">
         @foreach ($games as $index => $game)
             <label class="game-option">
                 <input type="radio" name="game_type" value="{{ $game->value }}" required
-                    @checked(old('game_type') === $game->value)>
+                    @checked(old('game_type', count($games) === 1 ? $game->value : null) === $game->value)>
                 <span class="game-option-content">
                     <span class="game-number">GAME 0{{ $index + 1 }}</span>
                     <span class="game-name">{{ $game->label() }}</span>

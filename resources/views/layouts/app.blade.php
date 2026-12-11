@@ -8,7 +8,7 @@
     {{-- サーバーの現在時刻（ミリ秒）。カウントダウンのずれ補正に使う --}}
     <meta name="server-now" content="{{ now()->getTimestampMs() }}">
     <meta name="theme-color" content="#1c2233">
-    <title>@yield('title', '整理券') | ダーツ＆ビリヤード</title>
+    <title>@yield('title', '整理券') | {{ \App\Enums\GameType::shopName() }}</title>
     @include('partials.site-icons')
     {{-- 5.1 担当のデザインと同じフォント（DM Sans / Noto Sans JP）。読み込めなくても代わりのフォントで表示される --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,10 +25,10 @@
 <body @class(['ft-body', 'ft-staff' => request()->routeIs('staff.*')])>
     <div class="page-shell">
         <header class="site-header">
-            <a class="brand" href="{{ route('home') }}" aria-label="ダーツ・ビリヤード整理券システム">
+            <a class="brand" href="{{ route('home') }}" aria-label="{{ \App\Enums\GameType::shopName('・') }}整理券システム">
                 {{-- サイトのアイコンと同じ絵（白い絵だけの画像を、緑の角丸の上にのせる） --}}
                 <span class="brand-mark" aria-hidden="true"><img src="{{ asset('brand-mark.png') }}" alt="" width="30" height="30"></span>
-                <span class="brand-name">2-4B<span>ダーツ・ビリヤード整理券システム</span></span>
+                <span class="brand-name">2-4B<span>{{ \App\Enums\GameType::shopName('・') }}整理券システム</span></span>
             </a>
 
             @auth

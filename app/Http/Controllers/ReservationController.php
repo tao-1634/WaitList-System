@@ -35,7 +35,7 @@ class ReservationController extends Controller
         }
 
         return view('reservations.create', [
-            'games' => GameType::cases(),
+            'games' => GameType::enabled(),
             'maxPartySize' => (int) config('ticket.max_party_size'),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
@@ -45,7 +45,7 @@ class ReservationController extends Controller
     public function store(Request $request, ReservationService $reservations): RedirectResponse
     {
         $data = $request->validate([
-            'game_type' => ['required', Rule::enum(GameType::class)],
+            'game_type' => ['required', Rule::enum(GameType::class)->only(GameType::enabled())],
             'party_size' => ['required', 'integer', 'between:1,'.config('ticket.max_party_size')],
         ], [
             'game_type' => 'ゲームを選んでください。',

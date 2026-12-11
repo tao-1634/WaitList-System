@@ -70,6 +70,11 @@ class ReservationService
             throw new TicketException('ただいま受付時間外です。');
         }
 
+        // 画面の選択肢から消しても、古い画面から送られてくることがあるので、ここでも止める
+        if (! $game->isEnabled()) {
+            throw new TicketException("{$game->label()}の整理券は受け付けていません。");
+        }
+
         $max = (int) config('ticket.max_party_size');
         if ($partySize < 1 || $partySize > $max) {
             throw new TicketException("人数は1〜{$max}人で指定してください。");
@@ -491,7 +496,12 @@ class ReservationService
             ->get()
             ->groupBy(fn (Reservation $r) => $r->game_type->value);
 
-        return collect(GameType::cases())->map(function (GameType $game) use ($active) {
+        // 出店中のゲームと、出店をやめたが受付中の整理券が残っているゲーム（片付けられるように出す）
+        $games = collect(GameType::cases())
+            ->filter(fn (GameType $game) => $game->isEnabled() || $active->has($game->value))
+            ->values();
+
+        return $games->map(function (GameType $game) use ($active) {
             $rows = $active->get($game->value, collect());
             $calling = $rows->where('status', ReservationStatus::Calling)->values();
             $arrived = $this->inArrivalOrder($rows->where('status', ReservationStatus::Arrived));

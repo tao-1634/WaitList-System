@@ -43,6 +43,18 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(1, $this->service->waitingAhead($second));
     }
 
+    public function test_出店していないゲームの整理券は発行できない(): void
+    {
+        config(['ticket.games' => ['darts']]);
+
+        $this->assertSame([GameType::Darts], GameType::enabled());
+        $this->assertSame('ダーツ', GameType::shopName());
+
+        $this->expectException(TicketException::class);
+        $this->expectExceptionMessage('ビリヤードの整理券は受け付けていません。');
+        $this->reserve(GameType::Billiards);
+    }
+
     public function test_待ち組数はゲームごとに数える(): void
     {
         $this->reserve(GameType::Darts);

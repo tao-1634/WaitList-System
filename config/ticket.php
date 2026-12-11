@@ -10,6 +10,11 @@
 
 return [
 
+    // 出店するゲーム。カンマ区切りで書く（例：'darts,billiards'、ダーツだけなら 'darts'）。
+    // ここに無いゲームは、整理券の選択肢から消え、新しく発行もできなくなる。
+    // 店舗画面には出店中のゲームだけを出す（ただし、外したゲームに受付中の整理券が残っていれば、片付けられるように出す）。
+    'games' => array_values(array_filter(array_map('trim', explode(',', (string) env('TICKET_GAMES', 'darts,billiards'))))),
+
     // 同時にプレイできる組数（台数）。満台のあいだは「次を呼び出す」ができない。
     'tables' => [
         'darts' => (int) env('TICKET_TABLES_DARTS', 2),

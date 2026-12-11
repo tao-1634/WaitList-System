@@ -173,6 +173,7 @@ docker compose exec app php artisan staff:create
 
 | 項目 | 初期値 | 説明 |
 |---|---|---|
+| `games` | ダーツ・ビリヤード | 出店するゲーム。`.env` の `TICKET_GAMES` で変える（ダーツだけなら `TICKET_GAMES=darts`）。外したゲームは整理券の選択肢・店舗画面から消える。外す前に発行済みの整理券が残っていれば、店舗画面に残るので最後まで片付けられる |
 | `tables` | ダーツ2・ビリヤード1 | 同時にプレイできる組数。`.env` の `TICKET_TABLES_DARTS` などでも変えられる |
 | `max_party_size` | 4 | 1組の人数の上限 |
 | `call_timeout_minutes` | 30 | 呼び出しから不在になるまでの分数 |

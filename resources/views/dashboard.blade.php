@@ -168,7 +168,7 @@
                 <div class="dashboard-card-heading">
                     <p class="eyebrow">TICKET RESERVATION</p>
                     <h2 id="reserve-title">整理券</h2>
-                    <p>ダーツ・ビリヤードの順番待ちをするときは、代表の方1人が受け取ってください。</p>
+                    <p>{{ \App\Enums\GameType::shopName('・') }}の順番待ちをするときは、代表の方1人が受け取ってください。</p>
                 </div>
 
                 {{-- 前回の整理券の結果（不在で取り消された、など） --}}
