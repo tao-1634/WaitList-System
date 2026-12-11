@@ -75,8 +75,8 @@
     --color-emerald-900: #c9f7dc;
 
     /* amber（呼び出し中・注意） */
-    --color-amber-50: #3d3524;
-    --color-amber-200: #6b5a2a;
+    --color-amber-50: #262e46;  /* 呼び出し中の地。茶色に見えないよう紺にして、黄色の枠で目立たせる */
+    --color-amber-200: #ffd60a; /* 呼び出し中の枠（明るい黄色） */
     --color-amber-400: #ffd60a;
     --color-amber-900: #ffe9a8;
     --color-amber-950: #fff3c4;

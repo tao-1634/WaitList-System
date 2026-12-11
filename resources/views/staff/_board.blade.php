@@ -15,9 +15,9 @@
                         <dt class="text-xs text-slate-600">プレイ中</dt>
                         <dd class="text-xl font-black tabular-nums">{{ $lane['playing']->count() }}<span class="text-sm font-bold text-slate-500"> / {{ $lane['tables'] }}台</span></dd>
                     </div>
-                    <div class="rounded-lg bg-amber-50 py-2 ring-1 ring-amber-200">
+                    <div class="rounded-lg bg-amber-50 py-2 ring-2 ring-amber-200">
                         <dt class="text-xs text-slate-600">呼び出し中</dt>
-                        <dd class="text-xl font-black tabular-nums">{{ $lane['calling']->count() }}<span class="text-sm font-bold text-slate-500">組</span></dd>
+                        <dd class="text-xl font-black tabular-nums text-amber-400">{{ $lane['calling']->count() }}<span class="text-sm font-bold text-slate-500">組</span></dd>
                     </div>
                     <div class="rounded-lg bg-slate-50 py-2 ring-1 ring-slate-200">
                         <dt class="text-xs text-slate-600">空き</dt>
@@ -31,12 +31,12 @@
             </header>
 
             {{-- 呼び出し中（まだ来ていないお客様。何組いてもよい） --}}
-            <div class="rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
-                <h3 class="text-sm font-bold text-amber-900">呼び出し中（来店を待っています）</h3>
+            <div class="rounded-xl bg-amber-50 p-4 ring-2 ring-amber-200">
+                <h3 class="text-base font-bold text-amber-400">呼び出し中（来店を待っています）</h3>
 
                 @forelse ($lane['calling'] as $reservation)
                     {{-- flex-wrap：メンバーの一覧（w-full）だけを、次の行に横幅いっぱいで出す --}}
-                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200">
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-amber-200/40">
                         <div class="min-w-0">
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">グループ</span>

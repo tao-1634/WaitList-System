@@ -54,7 +54,7 @@
                                             @if ($candidate['recorded'] > 0)
                                                 <span @class([
                                                     'rounded-md px-1.5 py-0.5 text-xs',
-                                                    'bg-amber-200 font-bold text-amber-950' => $candidate['recent'],
+                                                    'bg-amber-400 font-bold text-[#1c2233]' => $candidate['recent'],
                                                     'bg-black/20 font-normal text-slate-600' => ! $candidate['recent'],
                                                 ])>記録{{ $candidate['recorded'] }}回・最後 {{ $candidate['last_recorded_at']->format('H:i') }}</span>
                                             @endif
