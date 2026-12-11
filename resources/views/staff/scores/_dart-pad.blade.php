@@ -1,0 +1,69 @@
+{{--
+    自動で点数を計算できない台のための「ダーツ盤をタップして計算」。
+    スタッフが目で見て、刺さったところを画面の盤でタップすると、残りの点数と投げた本数を計算して、
+    上の「投げた本数」「残りの点数」に自動で入れる。動きは resources/js/staff-dart-pad.js。
+    サーバーに送るのは今までと同じ2つの数字だけなので、ここで入れた内訳は保存されない。
+--}}
+<details id="dart-pad" class="group rounded-xl bg-slate-50 ring-1 ring-slate-300">
+    <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
+        <span>自動で計算できない台：ダーツ盤をタップして計算</span>
+        <span aria-hidden="true" class="text-indigo-700 transition group-open:rotate-180">▼</span>
+    </summary>
+
+    <div class="space-y-3 px-3 pb-4">
+        {{-- いまの状態 --}}
+        <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-lg bg-white px-2 py-2 ring-1 ring-slate-300">
+                <p class="text-xs font-bold text-slate-600">残り</p>
+                <p data-pad="remaining" aria-live="polite" class="text-3xl font-black tabular-nums text-indigo-700">301</p>
+            </div>
+            <div class="rounded-lg bg-white px-2 py-2 ring-1 ring-slate-300">
+                <p class="text-xs font-bold text-slate-600">ラウンド</p>
+                <p data-pad="round" class="text-3xl font-black tabular-nums text-slate-900">1</p>
+            </div>
+            <div class="rounded-lg bg-white px-2 py-2 ring-1 ring-slate-300">
+                <p class="text-xs font-bold text-slate-600">投げた本数</p>
+                <p data-pad="darts" class="text-3xl font-black tabular-nums text-slate-900">0</p>
+            </div>
+        </div>
+
+        {{-- このラウンドの3投 --}}
+        <div class="grid grid-cols-3 gap-2" aria-label="このラウンドの3投">
+            @for ($i = 0; $i < 3; $i++)
+                <p data-pad="slot" class="rounded-lg bg-[#283149] py-2 text-center text-xl font-black tabular-nums text-slate-500 ring-1 ring-slate-200">−</p>
+            @endfor
+        </div>
+
+        <p data-pad="message" role="status" class="hidden"></p>
+
+        {{--
+            ダーツ盤。刺さったところをタップする。盤は resources/js/dart-board.js が描く。
+            ダブル・トリプルの輪は、指で押しやすいように本物より太くしてある。
+            touch-manipulation … 素早く2回押しても、画面が拡大されないようにする
+        --}}
+        <p data-pad="last" aria-live="polite" class="text-center text-sm font-bold text-slate-700">刺さったところをタップ</p>
+        <svg data-pad="board" role="img" aria-label="ダーツ盤。刺さったところをタップすると、その点数が入ります"
+            class="mx-auto block aspect-square w-full max-w-[26rem] cursor-pointer touch-manipulation select-none"></svg>
+
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-pad="miss" class="btn btn-quiet">MISS（0点）</button>
+            <label class="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-bold text-slate-700 ring-1 ring-slate-300">
+                <input type="checkbox" data-pad="fat-bull" class="size-5 accent-[#00c6e1]">
+                ブル全部50点
+            </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-pad="undo" class="btn btn-quiet">1投取り消し</button>
+            <button type="button" data-pad="reset" class="btn btn-danger">最初から</button>
+        </div>
+
+        <ol data-pad="history" class="space-y-1 text-sm text-slate-700" aria-label="ラウンドごとの内訳（新しい順）"></ol>
+
+        <p class="text-xs text-slate-500">
+            タップするたびに、上の「投げた本数」「残りの点数」が自動で書き換わります。押しまちがえたら「1投取り消し」。<br>
+            0より下になったら「バースト」（そのラウンドは0点）。<br>
+            「ブル全部50点」… 真ん中の内側・外側のどちらに当たっても50点にする設定（ファットブル）。ほかの台の設定に合わせてください。
+        </p>
+    </div>
+</details>

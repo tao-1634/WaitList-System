@@ -78,6 +78,8 @@
 
                 @include('staff.scores._fields', ['score' => null])
 
+                @include('staff.scores._dart-pad')
+
                 @if ($duplicate = session('duplicate'))
                     {{--
                         同じ人の記録が直前にあったので、まだ保存していない。

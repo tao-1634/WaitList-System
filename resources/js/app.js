@@ -5,3 +5,4 @@ import './password-toggle';
 import './staff-board';
 import './staff-scan';
 import './staff-score';
+import './staff-dart-pad';
