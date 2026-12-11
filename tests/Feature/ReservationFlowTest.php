@@ -63,13 +63,61 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(0, $this->service->waitingAhead($minigame));
     }
 
-    public function test_1アカウントが同時に持てる整理券は1件だけ(): void
+    public function test_整理券は1ゲームにつき1枚までで別のゲームなら同時に持てる(): void
     {
         $user = User::factory()->create();
-        $this->service->create($user, GameType::Darts, 1);
+        $darts = $this->service->create($user, GameType::Darts, 1);
 
-        $this->expectException(TicketException::class);
-        $this->service->create($user, GameType::Minigame, 1);
+        // ダーツを待つあいだに、ミニゲームの整理券も受け取れる
+        $minigame = $this->service->create($user, GameType::Minigame, 2);
+        $this->assertSame(2, $user->activeReservations()->count());
+        $this->assertTrue($user->currentTicket(GameType::Darts)->is($darts));
+        $this->assertTrue($user->currentTicket(GameType::Minigame)->is($minigame));
+
+        // 取り消しはゲームごと
+        $this->service->cancel($user, GameType::Minigame);
+        $this->assertSame(ReservationStatus::Reserved, $darts->fresh()->status);
+
+        // 同じゲームの2枚目は取れない
+        $this->expectExceptionObject(new TicketException('すでにダーツの整理券をお持ちです。'));
+        $this->service->create($user, GameType::Darts, 1);
+    }
+
+    public function test_ミニゲームのプレイ中にダーツの順番が来ても入店できる(): void
+    {
+        $user = User::factory()->create();
+        $darts = $this->service->create($user, GameType::Darts, 1);
+        $minigame = $this->service->create($user, GameType::Minigame, 1);
+
+        // 先にミニゲームに呼ばれて、会員証QRで入店する
+        $this->service->callNext(GameType::Minigame);
+        $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($user->qr_token)->status);
+
+        // ダーツの順番が来たら、同じ会員証QRでダーツに入店できる（入店できる整理券を選ぶ）
+        $this->service->callNext(GameType::Darts);
+        $entered = $this->service->checkIn($user->qr_token);
+        $this->assertTrue($entered->is($darts));
+        $this->assertSame(ReservationStatus::Entering, $entered->status);
+
+        // 店舗画面では、ほかのゲームの整理券も使っていることがわかる
+        $board = $this->service->board()->keyBy(fn (array $lane) => $lane['game']->value);
+        $this->assertSame(["ミニゲーム {$minigame->id}番（プレイ中）"], $board['darts']['others'][$darts->id]);
+        $this->assertSame(["ダーツ {$darts->id}番（プレイ中）"], $board['minigame']['others'][$minigame->id]);
+    }
+
+    public function test_両方とも呼び出されたら先に呼び出されたほうで照合する(): void
+    {
+        $user = User::factory()->create();
+        $darts = $this->service->create($user, GameType::Darts, 1);
+        $minigame = $this->service->create($user, GameType::Minigame, 1);
+
+        $this->service->callNext(GameType::Minigame);
+        $this->travel(1)->minutes();
+        $this->service->callNext(GameType::Darts);
+
+        $this->assertTrue($this->service->checkIn($user->qr_token)->is($minigame));
+        // もう片方は、もう一度読み取れば入店できる
+        $this->assertTrue($this->service->checkIn($user->qr_token)->is($darts));
     }
 
     public function test_d_bのユニーク制約でも二重予約を止める(): void
@@ -77,8 +125,8 @@ class ReservationFlowTest extends TestCase
         $user = User::factory()->create();
         $this->service->create($user, GameType::Darts, 1);
 
-        // サービスのチェックを通らずに直接保存しても、DBが拒否することを確かめる
-        $duplicate = new Reservation(['game_type' => GameType::Minigame, 'party_size' => 1]);
+        // サービスのチェックを通らずに直接保存しても、DBが拒否することを確かめる（同じゲームの2枚目）
+        $duplicate = new Reservation(['game_type' => GameType::Darts, 'party_size' => 1]);
         $duplicate->user()->associate($user);
         $duplicate->applyStatus(ReservationStatus::Reserved);
 
@@ -253,7 +301,7 @@ class ReservationFlowTest extends TestCase
         $first = $this->reserve();
         $second = $this->reserve();
 
-        $cancelled = $this->service->cancel($first->user);
+        $cancelled = $this->service->cancel($first->user, $first->game_type);
 
         $this->assertSame(ReservationStatus::Cancel, $cancelled->status);
         $this->assertNotNull($cancelled->cancelled_at);
@@ -267,7 +315,7 @@ class ReservationFlowTest extends TestCase
         $this->service->checkIn($reservation->user->qr_token);
 
         $this->expectException(TicketException::class);
-        $this->service->cancel($reservation->user);
+        $this->service->cancel($reservation->user, $reservation->game_type);
     }
 
     public function test_退店後はもう一度整理券を取れる(): void
@@ -549,7 +597,7 @@ class ReservationFlowTest extends TestCase
 
         // 本人は取り消せない（台を取っておいているため）
         try {
-            $this->service->cancel($c->user);
+            $this->service->cancel($c->user, $c->game_type);
             $this->fail('到着済みなのに、本人が取り消せてしまった');
         } catch (TicketException $e) {
             $this->assertStringContainsString('到着の確認後は取り消せません', $e->getMessage());
@@ -558,7 +606,7 @@ class ReservationFlowTest extends TestCase
 
         // 店舗は不在にできる（帰ってしまったときなど）
         $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($a)->status);
-        $this->assertNull($a->user->activeReservation()->first());
+        $this->assertNull($a->user->activeReservations()->first());
         $this->assertSame([$c->id], $this->service->board()->firstWhere('game', GameType::Darts)['arrived']->pluck('id')->all());
     }
 
@@ -567,7 +615,7 @@ class ReservationFlowTest extends TestCase
         $reservation = $this->reserve();
         $this->service->callNext(GameType::Darts);
 
-        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($reservation->user)->status);
+        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($reservation->user, $reservation->game_type)->status);
     }
 
     public function test_到着済みのあいだは新しい整理券を取れない(): void
@@ -576,7 +624,7 @@ class ReservationFlowTest extends TestCase
         $this->service->checkIn($a->user->qr_token);
 
         $this->expectException(TicketException::class);
-        $this->service->create($a->user, GameType::Minigame, 1);
+        $this->service->create($a->user, $a->game_type, 1);
     }
 
     public function test_到着済みでないお客様は入店させるボタンでは入れない(): void

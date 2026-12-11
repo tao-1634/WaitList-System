@@ -140,8 +140,18 @@ class HttpTest extends TestCase
             ->assertSessionHas('status', '整理券を発行しました。');
         $this->assertSame(1, $user->reservations()->count());
 
-        // 整理券を持っているときは、整理番号が会員証QRより上。受け取る画面を開いても、マイページに戻される
-        $this->get('/dashboard')->assertOk()->assertSeeInOrder(['整理番号', '会員証QRコード']);
+        // 整理券を持っているときは、整理番号が会員証QRより上。受け取る画面には、まだ持っていないミニゲームだけが出る
+        $this->get('/dashboard')->assertOk()->assertSeeInOrder(['整理番号', '会員証QRコード', 'ミニゲームの整理券を受け取る']);
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('value="minigame"', false)
+            ->assertDontSee('value="darts"', false);
+
+        // 両方持ったら、受け取る画面を開いても、マイページに戻される
+        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 1])->assertRedirect(route('dashboard'));
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('ダーツの整理券')
+            ->assertSee('ミニゲームの整理券')
+            ->assertDontSee(route('reservations.create'));
         $this->get('/reservations/create')
             ->assertRedirect(route('dashboard'))
             ->assertSessionHasErrors('ticket');
@@ -180,6 +190,8 @@ class HttpTest extends TestCase
         $this->travelTo(now()->setTime(11, 0));
         $service->callNext(GameType::Minigame);
         $service->checkIn((string) $ticket->id);
+
+        $this->get('/dashboard')->assertOk()->assertSee('プレイ中です')->assertSee('11:30ごろに終了します');
 
         $this->actingAs(User::factory()->staff()->create());
         $this->get('/staff')->assertOk()->assertSeeInOrder(['ダーツ', 'ミニゲーム'])
@@ -221,7 +233,7 @@ class HttpTest extends TestCase
         $this->get('/staff')->assertOk()->assertSee('ビリヤード')->assertSee('のこり様');
 
         // 片付け終わったら、ビリヤードの欄は消える
-        app(ReservationService::class)->cancel($leftover->user);
+        app(ReservationService::class)->cancel($leftover->user, $leftover->game_type);
         $this->get('/staff')->assertOk()->assertDontSee('ビリヤード');
     }
 
@@ -361,24 +373,34 @@ class HttpTest extends TestCase
         $this->post('/staff/call/darts')->assertForbidden();
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertForbidden();
 
-        $this->assertSame(ReservationStatus::Reserved, $guest->activeReservation()->first()->status);
+        $this->assertSame(ReservationStatus::Reserved, $guest->activeReservations()->first()->status);
     }
 
     public function test_参加者の発行と取り消しと状態の取得(): void
     {
         $this->actingAs($user = User::factory()->create());
 
-        $this->get('/dashboard/status')->assertOk()->assertJson(['status' => null, 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertOk()->assertExactJson(['state' => '', 'members' => '', 'tickets' => []]);
 
         $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 3])->assertRedirect(route('dashboard'));
-        $this->get('/dashboard/status')->assertJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+        $ticket = $user->reservations()->sole();
+        $this->get('/dashboard/status')->assertJson([
+            'state' => "{$ticket->id}:reserved",
+            'tickets' => [['id' => $ticket->id, 'game' => 'minigame', 'status' => 'reserved', 'waiting_ahead' => 0]],
+        ]);
 
-        // 2枚目は取れない
-        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        // 同じゲームの2枚目は取れない
+        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 1])->assertSessionHasErrors('ticket');
         $this->assertSame(1, Reservation::count());
 
-        $this->post('/reservations/cancel')->assertRedirect(route('dashboard'));
-        $this->assertSame(ReservationStatus::Cancel, $user->reservations()->first()->status);
+        // ゲームを指定しない取り消しは、何もしない
+        $this->post('/reservations/cancel')->assertSessionHasErrors('ticket');
+        $this->post('/reservations/cancel', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
+        $this->assertSame(ReservationStatus::Reserved, $ticket->fresh()->status);
+
+        $this->post('/reservations/cancel', ['game_type' => 'minigame'])->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'ミニゲームの整理券を取り消しました。');
+        $this->assertSame(ReservationStatus::Cancel, $ticket->fresh()->status);
         $this->get('/dashboard')->assertOk()->assertSee('取り消しました');
     }
 
@@ -473,7 +495,7 @@ class HttpTest extends TestCase
 
         // 本人が取り消したとき
         $third = $service->create($guest, GameType::Darts, 1);
-        $service->cancel($guest);
+        $service->cancel($guest, GameType::Darts);
         $scan((string) $third->id)->assertJson(['message' => '取り消された整理券です。']);
     }
 
@@ -524,14 +546,14 @@ class HttpTest extends TestCase
 
         // 本人の画面は「到着を確認しました」になり、30分のカウントダウンは出ない
         $this->actingAs($late);
-        $this->get('/dashboard/status')->assertJson(['status' => 'arrived', 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertJsonPath('tickets.0.status', 'arrived')->assertJsonPath('tickets.0.waiting_ahead', null);
         $this->get('/dashboard')->assertOk()
             ->assertSee('到着を確認しました')
             ->assertDontSee('お呼び出し済みです')
             ->assertDontSee('data-deadline', false);
         // 到着済みになったら、取り消しボタンは出ない。通信を直接送っても、サーバー側で断る
         $this->get('/dashboard')->assertDontSee('整理券を取り消す');
-        $this->post('/reservations/cancel')->assertSessionHasErrors('ticket');
+        $this->post('/reservations/cancel', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
         $this->assertSame(ReservationStatus::Arrived, $lateTicket->fresh()->status);
         // 参加者は「入店させる」を押せない
         $this->post("/staff/reservations/{$lateTicket->id}/enter")->assertForbidden();

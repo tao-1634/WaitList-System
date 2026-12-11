@@ -417,7 +417,7 @@ class RankingTest extends TestCase
         $entered = $service->create($users[0], GameType::Darts, 3);
         $cancelled = $service->create($users[1], GameType::Darts, 2);
         $service->create($users[2], GameType::Darts, 1);
-        $service->cancel($cancelled->user);
+        $service->cancel($cancelled->user, $cancelled->game_type);
 
         $this->travel(12)->minutes();
         $service->callNext(GameType::Darts);

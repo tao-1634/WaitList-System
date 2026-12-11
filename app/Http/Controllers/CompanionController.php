@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\GameType;
 use App\Exceptions\TicketException;
 use App\Models\Reservation;
 use App\Models\User;
@@ -60,8 +61,14 @@ class CompanionController extends Controller
      */
     public function leave(Request $request, ReservationService $reservations): RedirectResponse
     {
+        // どのゲームの組から抜けるか（同行者として参加できるのは、ゲームごとに1組まで）
+        $game = GameType::tryFrom((string) $request->input('game_type'));
+        if ($game === null) {
+            return redirect()->route('dashboard')->withErrors(['ticket' => '同行者として参加している組はありません。']);
+        }
+
         try {
-            $reservations->leave($request->user());
+            $reservations->leave($request->user(), $game);
         } catch (TicketException $e) {
             return redirect()->route('dashboard')->withErrors(['ticket' => $e->getMessage()]);
         }

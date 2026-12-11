@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\GameType;
+use App\Enums\ReservationStatus;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable
@@ -65,10 +67,13 @@ class User extends Authenticatable
         return $this->hasMany(Reservation::class);
     }
 
-    /** まだ終わっていない予約（あっても1件だけ）。自分が代表者として受け取ったもの。 */
-    public function activeReservation(): HasOne
+    /**
+     * まだ終わっていない予約。自分が代表者として受け取ったもの。
+     * ゲームごとに1枚まで（ダーツとミニゲームを1枚ずつ、のように同時に持てる）。
+     */
+    public function activeReservations(): HasMany
     {
-        return $this->hasOne(Reservation::class, 'active_user_id');
+        return $this->hasMany(Reservation::class, 'active_user_id');
     }
 
     /** 同行者として参加した整理券（終わったものも含む） */
@@ -78,20 +83,43 @@ class User extends Authenticatable
     }
 
     /**
-     * 同行者として参加している、まだ終わっていない整理券。
+     * 同行者として参加している、まだ終わっていない整理券（ゲームごとに1つまで）。
      * 終わっていない整理券には active_user_id が入っている（Reservation::applyStatus 参照）ので、それで見分ける。
      */
-    public function activeGroup(): BelongsToMany
+    public function activeGroups(): BelongsToMany
     {
         return $this->companionOf()->whereNotNull('reservations.active_user_id');
     }
 
     /**
-     * いま関わっている整理券。代表者として持っている整理券か、同行者として参加している整理券。
+     * いま関わっている整理券。代表者として持っている整理券と、同行者として参加している整理券。
+     * 呼び出し中・到着済みのものを先に、あとはゲームの並び順（GameType の case の順）。
      * マイページの表示や、呼び出しのお知らせに使う。
+     *
+     * @return Collection<int, Reservation>
      */
-    public function currentTicket(): ?Reservation
+    public function currentTickets(): Collection
     {
-        return $this->activeReservation()->first() ?? $this->activeGroup()->first();
+        $gameOrder = array_flip(array_map(fn (GameType $game) => $game->value, GameType::cases()));
+        $urgent = [ReservationStatus::Calling, ReservationStatus::Arrived];
+
+        return $this->activeReservations()->get()
+            ->concat($this->activeGroups()->get())
+            ->sortBy(fn (Reservation $r) => [in_array($r->status, $urgent, true) ? 0 : 1, $gameOrder[$r->game_type->value]])
+            ->values();
+    }
+
+    /**
+     * いま関わっている整理券を1つ。ゲームを指定すると、そのゲームの整理券（代表者でも同行者でも）。
+     * 指定しないと、currentTickets() の先頭（呼び出し中のものがあれば、それ）。
+     */
+    public function currentTicket(?GameType $game = null): ?Reservation
+    {
+        if ($game === null) {
+            return $this->currentTickets()->first();
+        }
+
+        return $this->activeReservations()->where('game_type', $game)->first()
+            ?? $this->activeGroups()->where('reservations.game_type', $game)->first();
     }
 }

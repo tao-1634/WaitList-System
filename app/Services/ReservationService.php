@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  * ステータスを変える処理は、コントローラに直接書かず、必ずここを通す。
  *
  * 同時実行（2人が同時にボタンを押す）への備え:
- *   - 1アカウント1予約 … トランザクション＋行ロック。すり抜けても、DBのUNIQUE制約（active_user_id）が止める
+ *   - 1アカウント・1ゲームにつき1予約 … トランザクション＋行ロック。すり抜けても、DBのUNIQUE制約（active_user_id, game_type）が止める
+ *     （ダーツとミニゲームの整理券は、1枚ずつ同時に持てる）
  *   - 台数を超えて入店させない … そのゲームの「終わっていない予約」をまとめてロックしてから数える（lockLane）
  */
 class ReservationService
@@ -80,7 +81,7 @@ class ReservationService
             throw new TicketException("人数は1〜{$max}人で指定してください。");
         }
 
-        $alreadyHas = 'すでに整理券をお持ちです。';
+        $alreadyHas = "すでに{$game->label()}の整理券をお持ちです。";
 
         $this->expireOverdueCalls();
 
@@ -88,11 +89,12 @@ class ReservationService
             // 同じアカウントからの同時リクエストを、ここで1つずつに並ばせる
             User::query()->whereKey($user->getKey())->lockForUpdate()->first();
 
-            if (Reservation::query()->where('active_user_id', $user->getKey())->exists()) {
+            if ($user->activeReservations()->where('game_type', $game)->exists()) {
                 throw new TicketException($alreadyHas);
             }
 
-            if ($user->activeGroup()->exists()) {
+            // 同じゲームの組に同行者として参加している人は、代表者の整理券で入店する（ほかのゲームなら受け取れる）
+            if ($user->activeGroups()->where('reservations.game_type', $game)->exists()) {
                 throw new TicketException(self::COMPANION_CANNOT_TAKE);
             }
 
@@ -112,13 +114,14 @@ class ReservationService
      * 到着済みの人には、店舗が台を取っておいて、次の呼び出しも止めて待っている。
      * 帰りたいときは、スタッフに声をかけてもらい、店舗画面の「不在」で取り消す。
      */
-    public function cancel(User $user): Reservation
+    public function cancel(User $user, GameType $game): Reservation
     {
         $this->expireOverdueCalls();
 
-        return DB::transaction(function () use ($user) {
+        return DB::transaction(function () use ($user, $game) {
             $reservation = Reservation::query()
                 ->where('active_user_id', $user->getKey())
+                ->where('game_type', $game)
                 ->lockForUpdate()
                 ->first();
 
@@ -298,12 +301,15 @@ class ReservationService
             return 'この組は途中退店があったため、同行者を追加できません。';
         }
 
-        if ($user->activeReservation()->exists()) {
-            return 'ご自身の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。';
+        // 同じゲームの整理券は、代表者・同行者あわせて1人1つまで（ほかのゲームの整理券を持っていても参加できる）
+        $game = $reservation->game_type;
+
+        if ($user->activeReservations()->where('game_type', $game)->exists()) {
+            return "ご自身の{$game->label()}の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。";
         }
 
-        if ($user->activeGroup()->exists()) {
-            return 'ほかの組に、同行者として参加しています。';
+        if ($user->activeGroups()->where('reservations.game_type', $game)->exists()) {
+            return "{$game->label()}のほかの組に、同行者として参加しています。";
         }
 
         if ($reservation->companions()->count() >= $reservation->companionLimit()) {
@@ -340,12 +346,12 @@ class ReservationService
      * 同行者が、自分で組から抜ける（まちがえて参加したとき）。
      * プレイ中は抜けられない（もう入店しているため）。
      */
-    public function leave(User $user): Reservation
+    public function leave(User $user, GameType $game): Reservation
     {
         $this->expireOverdueCalls();
 
-        return DB::transaction(function () use ($user) {
-            $group = $user->activeGroup()->lockForUpdate()->first();
+        return DB::transaction(function () use ($user, $game) {
+            $group = $user->activeGroups()->where('reservations.game_type', $game)->lockForUpdate()->first();
 
             if ($group === null) {
                 throw new TicketException('同行者として参加している組はありません。');
@@ -370,8 +376,10 @@ class ReservationService
         $this->expireOverdueCalls();
 
         return DB::transaction(function () use ($representative, $companion) {
+            // 代表者の整理券（ゲームごとに1枚まで）のうち、その人が同行者として入っている組
             $reservation = Reservation::query()
                 ->where('active_user_id', $representative->getKey())
+                ->whereHas('companions', fn ($q) => $q->whereKey($companion->getKey()))
                 ->lockForUpdate()
                 ->first();
 
@@ -427,7 +435,7 @@ class ReservationService
             // 先に同行者の一覧から外してから、代表者にする（同じ人が代表者と同行者を兼ねないように）
             $fresh->companions()->detach($successor);
             $fresh->user()->associate($successor);
-            $fresh->applyStatus($fresh->status); // active_user_id（1人1枚のための列）も新しい代表者にする
+            $fresh->applyStatus($fresh->status); // active_user_id（1ゲーム1人1枚のための列）も新しい代表者にする
             // 同行者用QRコードは、新しい代表者のマイページに出る。古いQRコードは使えなくする
             $fresh->invite_token = Str::random(40);
             $this->markMemberCheckedOut($fresh);
@@ -483,25 +491,29 @@ class ReservationService
     /**
      * 店舗画面に出す、ゲームごとの状況。
      *
-     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, free: int, canCall: bool, blockedReason: ?string}>
+     * others は「この組の誰かが、ほかのゲームの整理券も持っている」ときの一覧（整理番号 => 説明の文字列のリスト）。
+     * 例：ミニゲームをプレイ中の人の、ダーツの順番が来たとき。スタッフが店舗画面で気づけるようにする。
+     *
+     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, free: int, canCall: bool, blockedReason: ?string, others: array<int, list<string>>}>
      */
     public function board(): Collection
     {
         $this->expireOverdueCalls();
 
-        $active = Reservation::query()
+        $all = Reservation::query()
             ->with(['user:id,nickname', 'companions:id,nickname'])
             ->whereNotNull('active_user_id')
             ->orderBy('id')
-            ->get()
-            ->groupBy(fn (Reservation $r) => $r->game_type->value);
+            ->get();
+        $active = $all->groupBy(fn (Reservation $r) => $r->game_type->value);
+        $others = $this->otherTickets($all);
 
         // 出店中のゲームと、出店をやめたが受付中の整理券が残っているゲーム（片付けられるように出す）
         $games = collect(GameType::cases())
             ->filter(fn (GameType $game) => $game->isEnabled() || $active->has($game->value))
             ->values();
 
-        return $games->map(function (GameType $game) use ($active) {
+        return $games->map(function (GameType $game) use ($active, $others) {
             $rows = $active->get($game->value, collect());
             $calling = $rows->where('status', ReservationStatus::Calling)->values();
             $arrived = $this->inArrivalOrder($rows->where('status', ReservationStatus::Arrived));
@@ -527,8 +539,57 @@ class ReservationService
                 'free' => max(0, $tables - $playing->count()),
                 'canCall' => $blockedReason === null,
                 'blockedReason' => $blockedReason,
+                'others' => $others,
             ];
         });
+    }
+
+    /**
+     * 組のメンバー（代表者・同行者）が持っている、ほかのゲームの整理券の説明。
+     * 例：[12 => ['ミニゲーム 15番（プレイ中）']]。ほかのゲームの整理券がない組は入らない。
+     *
+     * @param  Collection<int, Reservation>  $active  終わっていない整理券（user と companions を読み込み済み）
+     * @return array<int, list<string>>
+     */
+    private function otherTickets(Collection $active): array
+    {
+        // 人（ユーザーID）→ その人が関わっている整理券
+        $byMember = [];
+        foreach ($active as $reservation) {
+            foreach ($this->memberIds($reservation) as $id) {
+                $byMember[$id][] = $reservation;
+            }
+        }
+
+        $result = [];
+        foreach ($active as $reservation) {
+            $lines = collect($this->memberIds($reservation))
+                ->flatMap(fn (int $id) => $byMember[$id] ?? [])
+                ->reject(fn (Reservation $other) => $other->game_type === $reservation->game_type)
+                ->unique(fn (Reservation $other) => $other->getKey())
+                ->map(fn (Reservation $other) => "{$other->game_type->label()} {$other->id}番（{$other->status->label()}）")
+                ->values()
+                ->all();
+
+            if ($lines !== []) {
+                $result[$reservation->getKey()] = $lines;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * 組のメンバー（代表者と同行者）のユーザーID。
+     *
+     * @return list<int>
+     */
+    private function memberIds(Reservation $reservation): array
+    {
+        return collect([$reservation->user_id])
+            ->concat($reservation->companions->modelKeys())
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**
@@ -617,6 +678,9 @@ class ReservationService
      *
      * 会員証QRのときは、その人の「終わっていない整理券」を返す。なければ、いちばん新しい整理券を返す
      * （「退店済みです」「取り消されています」のように、理由を伝えるため）。
+     *
+     * ダーツとミニゲームの整理券を両方持っている人は、入店できる整理券（呼び出し中・到着済み）を選ぶ。
+     * 両方とも呼び出されているときは、先に呼び出されたほう。別のほうは、整理番号の手入力で照合する。
      */
     private function findForCheckIn(string $code): Reservation
     {
@@ -633,12 +697,14 @@ class ReservationService
             throw new TicketException('無効なQRコードです。');
         }
 
-        // 代表者として持っている整理券 → 同行者として参加している組の整理券の順に探す。
+        // 代表者として持っている整理券と、同行者として参加している組の整理券から探す。
         // 同行者のQRでも、組の整理券（代表者の整理券）で照合する。
-        $active = Reservation::query()->where('active_user_id', $user->getKey())->first()
-            ?? $user->activeGroup()->first();
-        if ($active !== null) {
-            return $active;
+        $active = $user->currentTickets();
+        $admittable = $active
+            ->filter(fn (Reservation $r) => $this->checkInBlockedReason($r->status) === null)
+            ->sortBy(fn (Reservation $r) => [$r->called_at?->getTimestamp(), $r->getKey()]);
+        if ($found = $admittable->first() ?? $active->first()) {
+            return $found;
         }
 
         // どちらもないときは、終わった整理券のうち、いちばん新しいもの（「退店済み」などの理由を出すため）。

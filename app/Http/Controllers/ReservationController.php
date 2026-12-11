@@ -24,18 +24,21 @@ class ReservationController extends Controller
      */
     public function create(Request $request, ReceptionHours $reception): View|RedirectResponse
     {
-        // すでに整理券を持っている人は、マイページで自分の整理券を見てもらう
-        if ($request->user()->activeReservation()->exists()) {
-            return redirect()->route('dashboard')->withErrors(['ticket' => 'すでに整理券をお持ちです。']);
-        }
+        // 整理券はゲームごとに1枚まで。代表者・同行者として関わっているゲームは選べない
+        // （同行者として組に参加している人は、そのゲームは代表者の整理券で入店する）
+        $user = $request->user();
+        $held = $user->currentTickets()->map(fn ($r) => $r->game_type)->all();
+        $games = array_values(array_filter(GameType::enabled(), fn (GameType $game) => ! in_array($game, $held, true)));
 
-        // 同行者として組に参加している人は、代表者の整理券で入店する
-        if ($request->user()->activeGroup()->exists()) {
-            return redirect()->route('dashboard')->withErrors(['ticket' => ReservationService::COMPANION_CANNOT_TAKE]);
+        // どのゲームも受け取れない人は、マイページで自分の整理券を見てもらう
+        if ($games === []) {
+            $message = $user->activeReservations()->exists() ? 'すでに整理券をお持ちです。' : ReservationService::COMPANION_CANNOT_TAKE;
+
+            return redirect()->route('dashboard')->withErrors(['ticket' => $message]);
         }
 
         return view('reservations.create', [
-            'games' => GameType::enabled(),
+            'games' => $games,
             'maxPartySize' => (int) config('ticket.max_party_size'),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
@@ -64,14 +67,19 @@ class ReservationController extends Controller
 
     public function cancel(Request $request, ReservationService $reservations): RedirectResponse
     {
+        // どのゲームの整理券を取り消すか。整理番号は受け取らず、ログイン中の本人の、そのゲームの予約だけを対象にする。
+        // 他人の整理番号を送りつけて取り消す、という攻撃ができない作りにしている。
+        $game = GameType::tryFrom((string) $request->input('game_type'));
+        if ($game === null) {
+            return back()->withErrors(['ticket' => '取り消せる整理券がありません。']);
+        }
+
         try {
-            // 「どの予約を消すか」をリクエストから受け取らず、ログイン中の本人の予約だけを対象にする。
-            // 他人の整理番号を送りつけて取り消す、という攻撃ができない作りにしている。
-            $reservations->cancel($request->user());
+            $reservations->cancel($request->user(), $game);
         } catch (TicketException $e) {
             return back()->withErrors(['ticket' => $e->getMessage()]);
         }
 
-        return redirect()->route('dashboard')->with('status', '整理券を取り消しました。');
+        return redirect()->route('dashboard')->with('status', "{$game->label()}の整理券を取り消しました。");
     }
 }

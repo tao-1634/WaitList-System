@@ -14,7 +14,7 @@
     --}}
     <section id="dashboard" class="dashboard-content max-w-2xl"
         data-status-url="{{ route('dashboard.status') }}"
-        data-status="{{ $reservation?->status->value }}"
+        data-state="{{ $stateKey }}"
         data-interval="{{ config('ticket.poll_interval_seconds') }}"
         aria-labelledby="ranking-title">
 

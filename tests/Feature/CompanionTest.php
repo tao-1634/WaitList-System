@@ -86,17 +86,19 @@ class CompanionTest extends TestCase
             ->assertSessionHas('status', 'だいひょう様の組に、同行者として参加しました。');
         $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
 
-        // 同行者のマイページには、組の整理券が出る。「整理券を受け取る」は出ない
+        // 同行者のマイページには、組の整理券が出る。同じゲーム（ダーツ）の整理券は受け取れず、ほかのゲームだけ受け取れる
         $this->get('/dashboard')->assertOk()
             ->assertSee('同行者として参加中')
             ->assertSee('だいひょう様の組')
             ->assertSee('待ち組数')
-            ->assertDontSee(route('reservations.create'))
+            ->assertSee('ミニゲームの整理券を受け取る')
             ->assertDontSee('整理券を取り消す');
 
-        // 整理券を受け取る画面も開けないし、送っても断られる
-        $this->get('/reservations/create')->assertRedirect(route('dashboard'))->assertSessionHasErrors('ticket');
-        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        // 整理券を受け取る画面には、ミニゲームだけが出る。ダーツを送っても断られる
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('value="minigame"', false)
+            ->assertDontSee('value="darts"', false);
+        $this->post('/reservations', ['game_type' => 'darts', 'party_size' => 1])->assertSessionHasErrors('ticket');
         $this->assertSame(1, Reservation::count());
     }
 
@@ -107,11 +109,11 @@ class CompanionTest extends TestCase
         $this->service->join($companion, $reservation);
         $this->actingAs($companion);
 
-        $this->get('/dashboard/status')->assertJson(['status' => 'reserved', 'waiting_ahead' => 0]);
+        $this->get('/dashboard/status')->assertJsonPath('tickets.0.status', 'reserved')->assertJsonPath('tickets.0.waiting_ahead', 0);
 
         $this->service->callNext(GameType::Darts);
 
-        $this->get('/dashboard/status')->assertJson(['status' => 'calling', 'waiting_ahead' => null]);
+        $this->get('/dashboard/status')->assertJsonPath('tickets.0.status', 'calling')->assertJsonPath('tickets.0.waiting_ahead', null);
         $this->get('/dashboard')->assertOk()->assertSee('お呼び出し済みです')->assertSee('data-deadline', false);
         $this->get('/ranking')->assertOk()->assertSee('お呼び出し済みです');
     }
@@ -140,7 +142,7 @@ class CompanionTest extends TestCase
         $this->assertSame($afterFirst, $statusOf($first));
 
         // 1人抜けて、別の1人が入った（人数は同じ）ときも、気づける
-        $this->service->leave($first);
+        $this->service->leave($first, GameType::Darts);
         $this->service->join($second = User::factory()->create(['nickname' => 'ふたりめ']), $reservation);
         $afterSwap = $statusOf($representative);
         $this->assertNotSame($afterFirst, $afterSwap);
@@ -199,7 +201,7 @@ class CompanionTest extends TestCase
         $this->service->join($left = User::factory()->create(), $reservation);
 
         // 組から抜けた人のQRは、その組の整理券として扱わない
-        $this->service->leave($left);
+        $this->service->leave($left, GameType::Darts);
         $this->service->callNext(GameType::Darts);
         $this->assertTicketError('整理券をお持ちではありません。', fn () => $this->service->checkIn($left->qr_token));
 
@@ -279,7 +281,7 @@ class CompanionTest extends TestCase
         $this->assertNotSame($oldToken, $fresh->invite_token);
 
         // 新しい代表者のマイページには、代表者として整理券が出る。同行者は新しい代表者の組に残る
-        $this->assertTrue($first->activeReservation()->first()->is($reservation));
+        $this->assertTrue($first->activeReservations()->first()->is($reservation));
         $this->assertTrue($second->currentTicket()->is($reservation));
         $this->actingAs($second)->get('/dashboard')->assertOk()->assertSee('さきにきた様の組');
 
@@ -451,7 +453,7 @@ class CompanionTest extends TestCase
             ->assertSessionHasErrors(['ticket' => 'この組の同行者ではありません。']);
 
         // 終わった整理券
-        $this->service->cancel($reservation->user);
+        $this->service->cancel($reservation->user, $reservation->game_type);
         $this->post(route('staff.members.checkout', [$reservation, $companion]))
             ->assertSessionHasErrors(['ticket' => '終わった整理券です。']);
         $this->assertTrue($reservation->fresh()->companions->contains($companion)); // 記録は残る
@@ -484,7 +486,7 @@ class CompanionTest extends TestCase
         // 自分の整理券を持っている人
         $other = $this->ticket(1, nickname: 'べつ');
         $this->actingAs($other->user);
-        $this->get($url)->assertOk()->assertSee('ご自身の整理券をお持ちのため');
+        $this->get($url)->assertOk()->assertSee('ご自身のダーツの整理券をお持ちのため');
 
         // 人数分（2名の組なら1人）がすでに参加している
         $this->service->join(User::factory()->create(), $reservation);
@@ -508,10 +510,10 @@ class CompanionTest extends TestCase
         $this->service->join($companion, $first);
 
         $this->assertSame('すでにこの組の同行者として参加しています。', $this->service->joinBlockedReason($companion, $first));
-        $this->assertSame('ほかの組に、同行者として参加しています。', $this->service->joinBlockedReason($companion, $second));
+        $this->assertSame('ダーツのほかの組に、同行者として参加しています。', $this->service->joinBlockedReason($companion, $second));
 
         // 終わった整理券
-        $this->service->cancel($second->user);
+        $this->service->cancel($second->user, $second->game_type);
         $this->assertSame('この整理券は、すでに終了しています。', $this->service->joinBlockedReason(User::factory()->create(), $second->fresh()));
     }
 
@@ -537,7 +539,7 @@ class CompanionTest extends TestCase
         $companion = User::factory()->create();
         $this->service->join($companion, $reservation);
 
-        $this->service->cancel($reservation->user);
+        $this->service->cancel($reservation->user, $reservation->game_type);
 
         $this->assertNull($companion->currentTicket());
         $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Darts, 1)->status);
@@ -552,16 +554,16 @@ class CompanionTest extends TestCase
         $this->service->join($companion, $reservation);
         $this->actingAs($companion);
 
-        $this->post('/companions/leave')->assertRedirect(route('dashboard'))->assertSessionHas('status', '組から抜けました。');
+        $this->post('/companions/leave', ['game_type' => 'darts'])->assertRedirect(route('dashboard'))->assertSessionHas('status', '組から抜けました。');
         $this->assertNull($companion->currentTicket());
-        $this->post('/companions/leave')->assertSessionHasErrors('ticket');
+        $this->post('/companions/leave', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
 
         // プレイ中
         $this->service->join($companion, $reservation);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($reservation->user->qr_token);
         $this->get('/dashboard')->assertOk()->assertSee('プレイ中です')->assertDontSee('この組から抜ける');
-        $this->post('/companions/leave')->assertSessionHasErrors('ticket');
+        $this->post('/companions/leave', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
         $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
     }
 
@@ -700,19 +702,22 @@ class CompanionTest extends TestCase
         $reservation = $this->ticket(2);
         $user = User::factory()->create();
 
-        // 先に自分の整理券を取ると、参加できない
-        $this->service->create($user, GameType::Minigame, 1);
+        // 先に同じゲームの自分の整理券を取ると、参加できない
+        $this->service->create($user, GameType::Darts, 1);
         try {
             $this->service->join($user, $reservation);
             $this->fail('自分の整理券を持っているのに参加できてしまった');
         } catch (TicketException $e) {
-            $this->assertStringContainsString('ご自身の整理券をお持ち', $e->getMessage());
+            $this->assertStringContainsString('ご自身のダーツの整理券をお持ち', $e->getMessage());
         }
 
-        // 先に参加すると、整理券を取れない
+        // ほかのゲームの整理券を持っていても、参加できる
         $other = User::factory()->create();
-        $this->service->join($other, $reservation);
-        $this->expectExceptionObject(new TicketException(ReservationService::COMPANION_CANNOT_TAKE));
         $this->service->create($other, GameType::Minigame, 1);
+        $this->service->join($other, $reservation);
+
+        // 先に参加すると、同じゲームの整理券を取れない
+        $this->expectExceptionObject(new TicketException(ReservationService::COMPANION_CANNOT_TAKE));
+        $this->service->create($other, GameType::Darts, 1);
     }
 }

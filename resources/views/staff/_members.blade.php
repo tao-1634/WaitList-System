@@ -7,6 +7,9 @@
       - 代表者 … いちばん先に参加した同行者が、新しい代表者になる
     退店にした人は、スコア入力の候補から消え、あとで自分の整理券を受け取れるようになる。
 
+    $lane['others'] にこの組が入っていれば、メンバーがほかのゲームの整理券も持っている（例：ミニゲームをプレイ中に、ダーツの順番が来た）。
+    スタッフが声をかけられるように、メンバー一覧の上に出す。
+
     1人だけのグループ（同行者がいない）は、組全体の「退店」「不在」を使うので、ここにはボタンを出さない。
 
     タブレットで押しやすいように、1人ずつ1行にして、ボタンは指で押せる大きさ（高さ44px以上）にしている。
@@ -21,6 +24,11 @@
 
 {{-- 上の組の情報と区切るために、線と余白を入れる --}}
 <div class="mt-1 w-full border-t border-slate-200 pt-4">
+    @if ($otherTickets = $lane['others'][$reservation->id] ?? null)
+        <p class="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+            ほかの整理券も利用中：{{ implode('、', $otherTickets) }}
+        </p>
+    @endif
     <p class="text-xs font-bold text-slate-500">
         メンバー{{ $canSplit ? '（来ていない・先に帰った人だけ「退店」）' : '' }}
     </p>

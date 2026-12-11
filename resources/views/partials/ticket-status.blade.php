@@ -10,10 +10,10 @@
 
 @switch($ticket->status)
     @case(ReservationStatus::Reserved)
-        {{-- id="waiting-ahead" は resources/js/dashboard.js が数秒おきに書き換える --}}
+        {{-- data-waiting-ahead（値は整理番号）は resources/js/dashboard.js が数秒おきに書き換える --}}
         <div class="waiting-count">
             <span class="waiting-label">あなたの前の待ち組数</span>
-            <p><strong id="waiting-ahead" class="tabular-nums">{{ $waitingAhead }}</strong><span>組</span></p>
+            <p><strong data-waiting-ahead="{{ $ticket->id }}" class="tabular-nums">{{ $waitingAhead }}</strong><span>組</span></p>
         </div>
         <p class="ticket-status-message">順番が来たら、この画面でお知らせします。</p>
         @break
@@ -43,5 +43,9 @@
 
     @case(ReservationStatus::Entering)
         <p class="mt-4 rounded-lg bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
+        {{-- 1回のプレイ時間が決まっているゲーム（ミニゲーム）だけ、終わりの時刻の目安を出す --}}
+        @if ($endsAt = $ticket->playEndsAt())
+            <p class="ticket-status-message">1回{{ $ticket->game_type->playMinutes() }}分です。{{ $endsAt->format('H:i') }}ごろに終了します。</p>
+        @endif
         @break
 @endswitch

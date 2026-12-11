@@ -11,10 +11,11 @@ const STORAGE_KEY = 'dashboard:companions-changed';
 if (root) {
     const url = root.dataset.statusUrl;
     const interval = Number(root.dataset.interval) * 1000;
-    const current = root.dataset.status; // ページを表示した時点のステータス（なければ空文字）
+    // ページを表示した時点の、整理券の状態の目印（例：「12:reserved,15:entering」。整理券がなければ空文字）。
+    // ダーツとミニゲームの整理券を同時に持てるので、全部の整理券をまとめた文字列になっている（TicketWatch::stateKey）
+    const current = root.dataset.state;
     // ページを表示した時点のグループの顔ぶれ。マイページにだけある（ランキングのページなどでは undefined）
     const members = root.dataset.members;
-    const waiting = document.getElementById('waiting-ahead');
 
     restoreAfterCompanionsChanged();
 
@@ -36,8 +37,8 @@ if (root) {
 
             const data = await response.json();
 
-            // ステータスが変わったら（呼び出された・不在になった など）、ページごと読み直す
-            if ((data.status ?? '') !== current) {
+            // どれかの整理券の状態が変わったら（呼び出された・不在になった など）、ページごと読み直す
+            if ((data.state ?? '') !== current) {
                 location.reload();
                 return;
             }
@@ -49,8 +50,10 @@ if (root) {
                 return;
             }
 
-            if (waiting && data.waiting_ahead !== null) {
-                waiting.textContent = data.waiting_ahead;
+            // 待ち組数は、整理券ごとに書き換える（data-waiting-ahead に整理番号が入っている）
+            for (const ticket of data.tickets ?? []) {
+                const waiting = document.querySelector(`[data-waiting-ahead="${ticket.id}"]`);
+                if (waiting && ticket.waiting_ahead !== null) waiting.textContent = ticket.waiting_ahead;
             }
         } catch {
             // 一時的な通信エラーは無視して、次の回でやり直す
@@ -71,10 +74,11 @@ if (root) {
 // プライベートブラウズなどで使えないことがあるので、失敗しても画面は普通に動くようにしている。
 
 function rememberBeforeReload() {
-    const details = document.getElementById('invite-details');
+    // 開いていた同行者用QRコード（整理券ごとにある）の id を覚えておく
+    const openIds = [...document.querySelectorAll('[data-invite-details]')].filter((d) => d.open).map((d) => d.id);
 
     try {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ inviteOpen: Boolean(details?.open) }));
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ openIds }));
     } catch {
         // 覚えておけなくても、読み直し自体はする
     }
@@ -93,11 +97,15 @@ function restoreAfterCompanionsChanged() {
     if (!saved) return;
 
     // 人数分そろうとQRコード自体がなくなるので、あるときだけ開く
-    const details = document.getElementById('invite-details');
-    if (details && saved.inviteOpen) details.open = true;
+    for (const id of saved.openIds ?? []) {
+        const details = document.getElementById(id);
+        if (details) details.open = true;
+    }
 
-    // 同行者の一覧を数秒だけ目立たせて、変わったことに気づいてもらう
-    const section = document.getElementById('companions');
+    // 同行者の一覧を数秒だけ目立たせて、変わったことに気づいてもらう。
+    // QRコードを開いていた整理券の一覧を優先する（なければ、最初の一覧）
+    const opened = (saved.openIds ?? []).map((id) => document.getElementById(id)).find(Boolean);
+    const section = opened?.closest('[data-companions]') ?? document.querySelector('[data-companions]');
     if (!section) return;
 
     section.scrollIntoView({ behavior: 'smooth', block: 'start' });

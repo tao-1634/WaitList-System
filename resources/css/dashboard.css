@@ -56,6 +56,18 @@
   gap: 18px;
 }
 
+/* パソコンでは、会員証QRを右の列に固定し、整理券・同行者のカードを左の列に縦に並べる。
+   ダーツとミニゲームの整理券を同時に持てるので、左の列のカードの数は変わる。
+   --rows（左の列のカードの数）は dashboard.blade.php が style 属性で渡す */
+.dashboard-grid > :not(.member-card) {
+  grid-column: 1;
+}
+
+.dashboard-grid > .member-card {
+  grid-column: 2;
+  grid-row: 1 / span var(--rows, 1);
+}
+
 .dashboard-grid[hidden] {
   display: none;
 }
@@ -314,6 +326,11 @@
 
   /* スマホでは、HTMLに書いた順に並べる（整理券 → 会員証QR → 同行者）。
      呼ばれたときに、会員証QRをすぐ見せられるようにするため */
+  .dashboard-grid > :not(.member-card),
+  .dashboard-grid > .member-card {
+    grid-column: auto;
+    grid-row: auto;
+  }
 }
 
 @media (max-width: 360px) {
