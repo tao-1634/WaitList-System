@@ -80,6 +80,7 @@
                                 <th class="py-2 pr-3 text-right font-bold">入店（人）</th>
                                 <th class="py-2 pr-3 text-right font-bold">キャンセル</th>
                                 <th class="py-2 pr-3 text-right font-bold">不在</th>
+                                <th class="py-2 pr-3 text-right font-bold">料金</th>
                                 <th class="py-2 pr-3 text-right font-bold">延長</th>
                                 <th class="py-2 pr-3 text-right font-bold">延長料金</th>
                                 <th class="py-2 text-right font-bold">平均待ち時間</th>
@@ -95,6 +96,7 @@
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['entered_people'] }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['cancelled'] }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['absent'] }}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{{ number_format($row['entry_fees']) }}円</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $row['extended'] }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums whitespace-nowrap">{{ number_format($row['extension_fees']) }}円</td>
                                     <td class="py-2 text-right tabular-nums">

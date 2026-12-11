@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 class VisitSummary
 {
     /**
-     * @return Collection<int, array{date: string, game: GameType, issued: int, entered_groups: int, entered_people: int, cancelled: int, absent: int, average_wait_minutes: ?float, extended: int, extension_fees: int}>
+     * @return Collection<int, array{date: string, game: GameType, issued: int, entered_groups: int, entered_people: int, cancelled: int, absent: int, average_wait_minutes: ?float, entry_fees: int, extended: int, extension_fees: int}>
      */
     public function rows(): Collection
     {
@@ -38,6 +38,8 @@ class VisitSummary
                     'entered_people' => (int) $entered->sum('party_size'),
                     'cancelled' => $group->where('status', ReservationStatus::Cancel)->count(),
                     'absent' => $group->where('status', ReservationStatus::Absence)->count(),
+                    // 入店のときに受け取った料金の合計（円）
+                    'entry_fees' => (int) $group->sum('entry_fee'),
                     // 延長した組数と、追加料金の合計（円）
                     'extended' => $group->whereNotNull('extended_at')->count(),
                     'extension_fees' => (int) $group->sum('extension_fee'),

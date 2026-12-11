@@ -10,7 +10,12 @@
                 <span class="game-option-content">
                     <span class="game-number">GAME 0{{ $index + 1 }}</span>
                     <span class="game-name">{{ $game->label() }}</span>
-                    <span class="game-description">{{ strtoupper($game->value) }}@if ($game->playMinutes())・1回{{ $game->playMinutes() }}分@endif</span>
+                    {{-- 例：「MINIGAME・1回30分・1組100円」。時間・料金が決まっていないゲームは、その部分を出さない --}}
+                    <span class="game-description">{{ implode('・', array_filter([
+                        strtoupper($game->value),
+                        $game->playMinutes() ? "1回{$game->playMinutes()}分" : null,
+                        $game->entryFeePerGroup() ? '1組'.number_format($game->entryFeePerGroup()).'円' : null,
+                    ])) }}</span>
                 </span>
                 <span class="game-check" aria-hidden="true">✓</span>
             </label>

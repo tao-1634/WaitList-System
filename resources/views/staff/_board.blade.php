@@ -127,6 +127,9 @@
                                     {{ $endsAt->format('H:i') }} 終了予定@if ($endsAt->isPast())（時間を過ぎています）@endif
                                 </span>
                             @endif
+                            @if ($reservation->entry_fee !== null)
+                                <span class="block text-sm text-slate-600">料金 {{ number_format($reservation->entry_fee) }}円</span>
+                            @endif
                             {{-- 延長した組（ダーツ。1組1回まで）。追加料金を受け取ったか確認できるように、金額も出す --}}
                             @if ($reservation->extended_at)
                                 <span class="mt-1 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-bold text-amber-900 ring-1 ring-amber-300">

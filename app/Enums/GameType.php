@@ -44,6 +44,16 @@ enum GameType: string
     }
 
     /**
+     * 入店のときに受け取る料金（1組あたり・円）。料金を決めていないゲームは null。
+     */
+    public function entryFeePerGroup(): ?int
+    {
+        $fee = (int) config("ticket.entry_fee_per_group.{$this->value}", 0);
+
+        return $fee > 0 ? $fee : null;
+    }
+
+    /**
      * 延長の追加料金（1人あたり・円）。延長できないゲームは null。
      */
     public function extensionFeePerPerson(): ?int

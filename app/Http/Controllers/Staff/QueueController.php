@@ -47,9 +47,10 @@ class QueueController extends Controller
     public function enter(Reservation $reservation): RedirectResponse
     {
         return $this->run(function () use ($reservation) {
-            $this->reservations->enter($reservation);
+            $entered = $this->reservations->enter($reservation);
+            $fee = $entered->entry_fee !== null ? "料金 {$entered->entry_fee}円を受け取ってください。" : '';
 
-            return "{$reservation->id}番を入店にしました。";
+            return "{$entered->id}番を入店にしました。{$fee}";
         });
     }
 

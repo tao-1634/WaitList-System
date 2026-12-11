@@ -27,6 +27,7 @@ class Reservation extends Model
             'called_at' => 'datetime',
             'arrived_at' => 'datetime',
             'checked_in_at' => 'datetime',
+            'entry_fee' => 'integer',
             'extended_at' => 'datetime',
             'extension_fee' => 'integer',
             'checked_out_at' => 'datetime',
