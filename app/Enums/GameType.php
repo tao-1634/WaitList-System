@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * ゲーム種別。DBには 'darts' / 'billiards' の文字列で保存する。
+ * ゲーム種別。DBには 'darts' / 'minigame' / 'billiards' の文字列で保存する。
+ * 並び順（case の順）が、整理券の選択肢と店舗画面の列の順になる。
  *
  * 今年どのゲームを出店するかは .env の TICKET_GAMES で決める（config/ticket.php の games）。
  * 出店しないゲームも、ここからは消さない。DBに残っている過去の整理券を読めるようにするため。
@@ -11,6 +12,8 @@ namespace App\Enums;
 enum GameType: string
 {
     case Darts = 'darts';
+    case Minigame = 'minigame';
+    // 2026年度は出店しない（初期値の TICKET_GAMES に入っていない）。.env に書けば戻せる
     case Billiards = 'billiards';
 
     /** 画面に出す名前 */
@@ -18,6 +21,7 @@ enum GameType: string
     {
         return match ($this) {
             self::Darts => 'ダーツ',
+            self::Minigame => 'ミニゲーム',
             self::Billiards => 'ビリヤード',
         };
     }
@@ -26,6 +30,17 @@ enum GameType: string
     public function tables(): int
     {
         return (int) config("ticket.tables.{$this->value}", 1);
+    }
+
+    /**
+     * 1回のプレイ時間（分）。決まっていないゲームは null。
+     * 整理券の選択肢に「1回30分」と出し、店舗画面に終了予定の時刻を出すのに使う。
+     */
+    public function playMinutes(): ?int
+    {
+        $minutes = (int) config("ticket.play_minutes.{$this->value}", 0);
+
+        return $minutes > 0 ? $minutes : null;
     }
 
     /** 出店しているか（整理券を発行できるか） */

@@ -96,7 +96,7 @@ class CompanionTest extends TestCase
 
         // 整理券を受け取る画面も開けないし、送っても断られる
         $this->get('/reservations/create')->assertRedirect(route('dashboard'))->assertSessionHasErrors('ticket');
-        $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])->assertSessionHasErrors('ticket');
+        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 1])->assertSessionHasErrors('ticket');
         $this->assertSame(1, Reservation::count());
     }
 
@@ -252,7 +252,7 @@ class CompanionTest extends TestCase
 
         // 退店にした人は組と関係がなくなり、自分で整理券を受け取れる
         $this->assertNull($absent->currentTicket());
-        $this->assertSame(ReservationStatus::Reserved, $this->service->create($absent, GameType::Billiards, 1)->status);
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($absent, GameType::Minigame, 1)->status);
     }
 
     public function test_代表者だけを退店にするといちばん先に参加した同行者が代表者になる(): void
@@ -285,7 +285,7 @@ class CompanionTest extends TestCase
 
         // 退店した元の代表者は組と関係がなくなり、自分で整理券を受け取れる
         $this->assertNull($representative->currentTicket());
-        $this->assertSame(ReservationStatus::Reserved, $this->service->create($representative, GameType::Billiards, 1)->status);
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($representative, GameType::Minigame, 1)->status);
 
         // 新しい代表者の会員証QRでもう一度照合しても「すでに入店しています」（二重に入店しない）
         $this->assertTicketError('すでに入店しています。', fn () => $this->service->checkIn($first->qr_token));
@@ -528,7 +528,7 @@ class CompanionTest extends TestCase
         // 組は退店した → 制限はなくなる。参加の記録は残る
         $this->assertNull($companion->currentTicket());
         $this->assertTrue($companion->companionOf()->whereKey($reservation->id)->exists());
-        $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Billiards, 1)->status);
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Minigame, 1)->status);
     }
 
     public function test_代表者が取り消したら同行者の制限もなくなる(): void
@@ -701,7 +701,7 @@ class CompanionTest extends TestCase
         $user = User::factory()->create();
 
         // 先に自分の整理券を取ると、参加できない
-        $this->service->create($user, GameType::Billiards, 1);
+        $this->service->create($user, GameType::Minigame, 1);
         try {
             $this->service->join($user, $reservation);
             $this->fail('自分の整理券を持っているのに参加できてしまった');
@@ -713,6 +713,6 @@ class CompanionTest extends TestCase
         $other = User::factory()->create();
         $this->service->join($other, $reservation);
         $this->expectExceptionObject(new TicketException(ReservationService::COMPANION_CANNOT_TAKE));
-        $this->service->create($other, GameType::Billiards, 1);
+        $this->service->create($other, GameType::Minigame, 1);
     }
 }

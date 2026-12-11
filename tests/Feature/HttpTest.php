@@ -156,23 +156,58 @@ class HttpTest extends TestCase
         $this->get('/reservations/create')->assertOk()->assertSee('受付時間外')->assertDontSee('name="game_type"', false);
     }
 
-    public function test_ビリヤードを出店しないときはダーツだけになる(): void
+    public function test_ミニゲームは別の整理券で受け取れて1回の時間が出る(): void
+    {
+        $this->actingAs($user = User::factory()->create());
+
+        // 初期設定はダーツとミニゲーム。ビリヤードは出さない
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('value="darts"', false)
+            ->assertSee('value="minigame"', false)
+            ->assertSee('ミニゲーム')
+            ->assertSee('1回30分')
+            ->assertDontSee('value="billiards"', false)
+            ->assertDontSee('ビリヤード');
+        $this->get('/dashboard')->assertOk()->assertSee('ダーツ・ミニゲーム');
+
+        $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])->assertSessionHasErrors('game_type');
+        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 2])->assertRedirect(route('dashboard'));
+        $ticket = $user->reservations()->sole();
+        $this->assertSame(GameType::Minigame, $ticket->game_type);
+
+        // 入店させると、店舗画面に終了予定（入店＋30分）が出る。過ぎたら知らせる
+        $service = app(ReservationService::class);
+        $this->travelTo(now()->setTime(11, 0));
+        $service->callNext(GameType::Minigame);
+        $service->checkIn((string) $ticket->id);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/staff')->assertOk()->assertSeeInOrder(['ダーツ', 'ミニゲーム'])
+            ->assertSee('11:30 終了予定')
+            ->assertDontSee('時間を過ぎています');
+
+        $this->travelTo(now()->setTime(11, 31));
+        $this->get('/staff')->assertOk()->assertSee('時間を過ぎています');
+    }
+
+    public function test_出店しないゲームは選べず残っている整理券だけ店舗画面に出る(): void
     {
         // ビリヤードの整理券が、設定を変える前に1枚だけ発行済み
+        config(['ticket.games' => ['darts', 'billiards']]);
         $leftover = app(ReservationService::class)->create(User::factory()->create(['nickname' => 'のこり']), GameType::Billiards, 1);
 
         config(['ticket.games' => ['darts']]);
         $this->actingAs($user = User::factory()->create());
 
-        // 店の名前・選択肢からビリヤードが消え、ダーツが最初から選ばれている
-        $this->get('/dashboard')->assertOk()->assertDontSee('ビリヤード');
+        // 店の名前・選択肢からほかのゲームが消え、ダーツが最初から選ばれている
+        $this->get('/dashboard')->assertOk()->assertDontSee('ビリヤード')->assertDontSee('ミニゲーム');
         $this->get('/reservations/create')->assertOk()
             ->assertSee('value="darts" required', false)
             ->assertSee('checked', false)
             ->assertDontSee('value="billiards"', false)
-            ->assertDontSee('ビリヤード');
+            ->assertDontSee('value="minigame"', false);
 
-        // 古い画面から送られてきても、ビリヤードの整理券は発行しない
+        // 古い画面から送られてきても、出店していないゲームの整理券は発行しない
         $this->from('/reservations/create')
             ->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])
             ->assertSessionHasErrors('game_type');
@@ -195,7 +230,7 @@ class HttpTest extends TestCase
         config(['ticket.games' => ['typo']]);
 
         $this->assertSame(GameType::cases(), GameType::enabled());
-        $this->assertSame('ダーツ＆ビリヤード', GameType::shopName());
+        $this->assertSame('ダーツ＆ミニゲーム＆ビリヤード', GameType::shopName());
     }
 
     public function test_整理券を受け取る画面は参加者だけが開ける(): void
@@ -335,7 +370,7 @@ class HttpTest extends TestCase
 
         $this->get('/dashboard/status')->assertOk()->assertJson(['status' => null, 'waiting_ahead' => null]);
 
-        $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 3])->assertRedirect(route('dashboard'));
+        $this->post('/reservations', ['game_type' => 'minigame', 'party_size' => 3])->assertRedirect(route('dashboard'));
         $this->get('/dashboard/status')->assertJson(['status' => 'reserved', 'waiting_ahead' => 0]);
 
         // 2枚目は取れない

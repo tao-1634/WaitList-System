@@ -10,7 +10,7 @@
                 <span class="game-option-content">
                     <span class="game-number">GAME 0{{ $index + 1 }}</span>
                     <span class="game-name">{{ $game->label() }}</span>
-                    <span class="game-description">{{ strtoupper($game->value) }}</span>
+                    <span class="game-description">{{ strtoupper($game->value) }}@if ($game->playMinutes())・1回{{ $game->playMinutes() }}分@endif</span>
                 </span>
                 <span class="game-check" aria-hidden="true">✓</span>
             </label>

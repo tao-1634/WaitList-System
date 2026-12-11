@@ -73,6 +73,21 @@ class Reservation extends Model
     }
 
     /**
+     * プレイの終了予定（入店日時 ＋ 1回のプレイ時間）。
+     * プレイ時間が決まっていないゲームや、まだ入店していないときは null。
+     */
+    public function playEndsAt(): ?CarbonInterface
+    {
+        $minutes = $this->game_type->playMinutes();
+
+        if ($minutes === null || $this->checked_in_at === null) {
+            return null;
+        }
+
+        return $this->checked_in_at->copy()->addMinutes($minutes);
+    }
+
+    /**
      * 呼び出しの期限（called_at ＋ 30分）。呼び出し中でなければ null。
      * 到着済み（arrived）になったら期限は止まるので、これも null。
      */

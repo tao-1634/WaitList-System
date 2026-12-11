@@ -51,16 +51,16 @@ class ReservationFlowTest extends TestCase
         $this->assertSame('ダーツ', GameType::shopName());
 
         $this->expectException(TicketException::class);
-        $this->expectExceptionMessage('ビリヤードの整理券は受け付けていません。');
-        $this->reserve(GameType::Billiards);
+        $this->expectExceptionMessage('ミニゲームの整理券は受け付けていません。');
+        $this->reserve(GameType::Minigame);
     }
 
     public function test_待ち組数はゲームごとに数える(): void
     {
         $this->reserve(GameType::Darts);
-        $billiards = $this->reserve(GameType::Billiards);
+        $minigame = $this->reserve(GameType::Minigame);
 
-        $this->assertSame(0, $this->service->waitingAhead($billiards));
+        $this->assertSame(0, $this->service->waitingAhead($minigame));
     }
 
     public function test_1アカウントが同時に持てる整理券は1件だけ(): void
@@ -69,7 +69,7 @@ class ReservationFlowTest extends TestCase
         $this->service->create($user, GameType::Darts, 1);
 
         $this->expectException(TicketException::class);
-        $this->service->create($user, GameType::Billiards, 1);
+        $this->service->create($user, GameType::Minigame, 1);
     }
 
     public function test_d_bのユニーク制約でも二重予約を止める(): void
@@ -78,7 +78,7 @@ class ReservationFlowTest extends TestCase
         $this->service->create($user, GameType::Darts, 1);
 
         // サービスのチェックを通らずに直接保存しても、DBが拒否することを確かめる
-        $duplicate = new Reservation(['game_type' => GameType::Billiards, 'party_size' => 1]);
+        $duplicate = new Reservation(['game_type' => GameType::Minigame, 'party_size' => 1]);
         $duplicate->user()->associate($user);
         $duplicate->applyStatus(ReservationStatus::Reserved);
 
@@ -125,28 +125,28 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(ReservationStatus::Entering, $this->service->checkIn($second->user->qr_token)->status);
     }
 
-    public function test_ダーツとビリヤードは別々に呼び出せる(): void
+    public function test_ダーツとミニゲームは別々に呼び出せる(): void
     {
         $this->reserve(GameType::Darts);
-        $this->reserve(GameType::Billiards);
+        $this->reserve(GameType::Minigame);
 
         $this->service->callNext(GameType::Darts);
-        $this->service->callNext(GameType::Billiards);
+        $this->service->callNext(GameType::Minigame);
 
         $this->assertSame(2, Reservation::where('status', ReservationStatus::Calling)->count());
     }
 
     public function test_満台のときは呼び出せない(): void
     {
-        config(['ticket.tables.billiards' => 1]);
+        config(['ticket.tables.minigame' => 1]);
 
-        $playing = $this->reserve(GameType::Billiards);
-        $this->reserve(GameType::Billiards);
-        $this->service->callNext(GameType::Billiards);
+        $playing = $this->reserve(GameType::Minigame);
+        $this->reserve(GameType::Minigame);
+        $this->service->callNext(GameType::Minigame);
         $this->service->checkIn($playing->user->qr_token);
 
         try {
-            $this->service->callNext(GameType::Billiards);
+            $this->service->callNext(GameType::Minigame);
             $this->fail('満台なのに呼び出せてしまった');
         } catch (TicketException $e) {
             $this->assertStringContainsString('満台', $e->getMessage());
@@ -154,7 +154,7 @@ class ReservationFlowTest extends TestCase
 
         // 退店すれば、次を呼び出せる
         $this->service->checkOut($playing);
-        $this->assertSame(ReservationStatus::Calling, $this->service->callNext(GameType::Billiards)->status);
+        $this->assertSame(ReservationStatus::Calling, $this->service->callNext(GameType::Minigame)->status);
     }
 
     public function test_待っている人がいなければ呼び出せない(): void
@@ -281,7 +281,7 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(ReservationStatus::Leaving, $left->status);
         $this->assertNotNull($left->checked_out_at);
 
-        $again = $this->service->create($user, GameType::Billiards, 1);
+        $again = $this->service->create($user, GameType::Minigame, 1);
         $this->assertGreaterThan($reservation->id, $again->id);
     }
 
@@ -576,7 +576,7 @@ class ReservationFlowTest extends TestCase
         $this->service->checkIn($a->user->qr_token);
 
         $this->expectException(TicketException::class);
-        $this->service->create($a->user, GameType::Billiards, 1);
+        $this->service->create($a->user, GameType::Minigame, 1);
     }
 
     public function test_到着済みでないお客様は入店させるボタンでは入れない(): void

@@ -10,15 +10,23 @@
 
 return [
 
-    // 出店するゲーム。カンマ区切りで書く（例：'darts,billiards'、ダーツだけなら 'darts'）。
+    // 出店するゲーム。カンマ区切りで書く（例：'darts,minigame'、ダーツだけなら 'darts'）。
+    // 使える名前は darts / minigame / billiards（App\Enums\GameType）。
     // ここに無いゲームは、整理券の選択肢から消え、新しく発行もできなくなる。
     // 店舗画面には出店中のゲームだけを出す（ただし、外したゲームに受付中の整理券が残っていれば、片付けられるように出す）。
-    'games' => array_values(array_filter(array_map('trim', explode(',', (string) env('TICKET_GAMES', 'darts,billiards'))))),
+    'games' => array_values(array_filter(array_map('trim', explode(',', (string) env('TICKET_GAMES', 'darts,minigame'))))),
 
     // 同時にプレイできる組数（台数）。満台のあいだは「次を呼び出す」ができない。
     'tables' => [
         'darts' => (int) env('TICKET_TABLES_DARTS', 2),
+        'minigame' => (int) env('TICKET_TABLES_MINIGAME', 1),
         'billiards' => (int) env('TICKET_TABLES_BILLIARDS', 1),
+    ],
+
+    // 1回のプレイ時間（分）。書いたゲームだけ、整理券の選択肢に「1回○分」、店舗画面に終了予定の時刻を出す。
+    // 時間になっても自動で退店にはしない（退店はスタッフが押す）。
+    'play_minutes' => [
+        'minigame' => (int) env('TICKET_PLAY_MINUTES_MINIGAME', 30),
     ],
 
     // 1組の人数の上限

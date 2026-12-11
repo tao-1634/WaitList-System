@@ -1,6 +1,6 @@
 # 整理券発行（予約）システム
 
-2026年度 学園祭「ダーツ＆ビリヤード店」の整理券Web予約システム。
+2026年度 学園祭「ダーツ＆ビリヤード店」の整理券Web予約システム（ビリヤードは出店中止になり、代わりにミニゲームを出す）。
 
 - 開催日: 2026-12-18（金）・19（土）
 - 構成: Laravel 12 ＋ MySQL、画面は Blade ＋ Tailwind CSS
@@ -173,8 +173,9 @@ docker compose exec app php artisan staff:create
 
 | 項目 | 初期値 | 説明 |
 |---|---|---|
-| `games` | ダーツ・ビリヤード | 出店するゲーム。`.env` の `TICKET_GAMES` で変える（ダーツだけなら `TICKET_GAMES=darts`）。外したゲームは整理券の選択肢・店舗画面から消える。外す前に発行済みの整理券が残っていれば、店舗画面に残るので最後まで片付けられる |
-| `tables` | ダーツ2・ビリヤード1 | 同時にプレイできる組数。`.env` の `TICKET_TABLES_DARTS` などでも変えられる |
+| `games` | ダーツ・ミニゲーム | 出店するゲーム。`.env` の `TICKET_GAMES` で変える（使える名前は `darts` / `minigame` / `billiards`。ダーツだけなら `TICKET_GAMES=darts`）。外したゲームは整理券の選択肢・店舗画面から消える。外す前に発行済みの整理券が残っていれば、店舗画面に残るので最後まで片付けられる |
+| `tables` | ダーツ2・ミニゲーム1 | 同時にプレイできる組数。`.env` の `TICKET_TABLES_DARTS` `TICKET_TABLES_MINIGAME` などでも変えられる |
+| `play_minutes` | ミニゲーム30分 | 1回のプレイ時間。整理券の選択肢に「1回30分」、店舗画面に終了予定の時刻を出す（自動で退店にはしない）。`.env` の `TICKET_PLAY_MINUTES_MINIGAME` |
 | `max_party_size` | 4 | 1組の人数の上限 |
 | `call_timeout_minutes` | 30 | 呼び出しから不在になるまでの分数 |
 | `score_duplicate_minutes` | 5 | 同じ人のスコアがこの分数以内にあると、保存する前に確認を出す。0 で確認しない |

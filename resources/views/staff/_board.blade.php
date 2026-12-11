@@ -121,6 +121,12 @@
                                 {{ $reservation->checked_in_at->format('H:i') }} 入店・経過
                                 <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->checked_in_at->getTimestampMs() }}"></span>
                             </span>
+                            {{-- 1回のプレイ時間が決まっているゲーム（ミニゲーム）だけ。過ぎたら赤字で知らせる（自動では退店にしない） --}}
+                            @if ($endsAt = $reservation->playEndsAt())
+                                <span @class(['block text-sm', 'font-bold text-rose-700' => $endsAt->isPast(), 'text-slate-600' => ! $endsAt->isPast()])>
+                                    {{ $endsAt->format('H:i') }} 終了予定@if ($endsAt->isPast())（時間を過ぎています）@endif
+                                </span>
+                            @endif
                         </div>
                         <form method="POST" action="{{ route('staff.checkout', $reservation) }}"
                             onsubmit="return confirm('{{ $reservation->id }}番を退店にします（組の全員）。よろしいですか？');">
