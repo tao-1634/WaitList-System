@@ -45,18 +45,23 @@
     --color-slate-900: #f3f5fa; /* 10.2:1 */
     --color-slate-950: #ffffff;
 
-    /* indigo は「サイトのメインカラー」として使っているので、ポスターの赤にする */
-    --color-indigo-50: #4a2530;
-    --color-indigo-100: #5a2a35;
-    --color-indigo-200: #7a3340;
-    --color-indigo-300: #ff8f8f;
-    --color-indigo-400: #ff6b6b;
-    --color-indigo-500: #f03030;
-    --color-indigo-600: #e00000; /* 白文字で 5.0:1 */
-    --color-indigo-700: #ff8f8f; /* 文字用 5.1:1 */
-    --color-indigo-800: #ffb3b3;
-    --color-indigo-900: #ffd0d0;
-    --color-indigo-950: #ffe5e5;
+    /*
+     * indigo は「サイトのメインカラー」として使っているので、水色（#00c6e1）にする。
+     * 水色は明るいので、白い文字だと 2.1:1 しかなく読みにくい。
+     * そのため、水色の上の文字は背景と同じ紺（indigo-950 = #1c2233、7.7:1）にしている。
+     * Blade では「bg-indigo-600 text-indigo-950」の組み合わせで使う。
+     */
+    --color-indigo-50: #173c4a;
+    --color-indigo-100: #1d4a5a;
+    --color-indigo-200: #24606f;
+    --color-indigo-300: #00c6e1;
+    --color-indigo-400: #33d4ea;
+    --color-indigo-500: #00c6e1;
+    --color-indigo-600: #00c6e1; /* ボタンの地。紺の文字で 7.7:1 */
+    --color-indigo-700: #33d4ea; /* 文字用 6.2:1 */
+    --color-indigo-800: #8be9f5;
+    --color-indigo-900: #c2f4fa;
+    --color-indigo-950: #1c2233; /* 水色の上にのせる文字 */
 
     /* emerald（プレイ中・成功） */
     --color-emerald-50: #1f3a33;
@@ -112,7 +117,7 @@
     }
 
     .btn-primary {
-        @apply bg-indigo-600 text-white hover:bg-[#b80000];
+        @apply bg-indigo-600 text-indigo-950 hover:bg-[#00a5bd];
     }
 
     .btn-danger {

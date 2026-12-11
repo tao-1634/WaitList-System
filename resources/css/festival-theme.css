@@ -16,8 +16,9 @@
   --ink-soft: #dce0ea;       /* 少し弱い本文（8.4:1） */
   --muted: #b8c0d4;          /* 補足の文字（6.1:1） */
   --placeholder: #a3acc4;    /* 入力欄の例文（4.9:1） */
-  --primary: #e00000;        /* ポスターの赤。白文字をのせても 5.0:1（#ff0000 だと 4.0:1 で足りない） */
-  --primary-dark: #b80000;   /* 赤ボタンにマウスを乗せたとき */
+  --primary: #00c6e1;        /* メインカラーの水色。明るいので、上の文字は白ではなく紺（--on-primary）にする */
+  --primary-dark: #00a5bd;   /* 水色ボタンにマウスを乗せたとき（紺の文字で 5.4:1） */
+  --on-primary: #1c2233;     /* 水色の上の文字（7.7:1。白だと 2.1:1 で読みにくい） */
   --accent: #ffe600;         /* ポスターの黄色。見出しの小文字・数字・リンク（8.8:1） */
   --danger-text: #ff8f8f;    /* エラー文（赤のままだと暗い背景で読めないので明るくした。5.0:1） */
   --danger-bg: #3f2430;
@@ -64,7 +65,7 @@
   place-items: center;
   border-radius: 12px;
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
   font-size: 19px;
   font-weight: 700;
 }
@@ -307,7 +308,7 @@
   gap: 12px;
   margin-top: 5px;
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 
 .primary-button:hover {

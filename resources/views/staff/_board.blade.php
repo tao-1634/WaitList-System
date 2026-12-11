@@ -152,7 +152,7 @@
                             {{-- 何番目に呼ばれるか --}}
                             <span @class([
                                 'flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full text-center leading-none',
-                                'bg-indigo-600 text-white' => $loop->first,
+                                'bg-indigo-600 text-indigo-950' => $loop->first,
                                 'bg-slate-100 text-slate-700' => ! $loop->first,
                             ])>
                                 @if ($loop->first)

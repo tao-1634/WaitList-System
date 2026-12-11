@@ -31,7 +31,7 @@
                     @foreach ($element as $page => $url)
                         <li>
                             @if ($page == $paginator->currentPage())
-                                <span class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-bold tabular-nums text-white" aria-current="page">{{ $page }}</span>
+                                <span class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-indigo-600 px-3 text-sm font-bold tabular-nums text-indigo-950" aria-current="page">{{ $page }}</span>
                             @else
                                 <a href="{{ $url }}" aria-label="{{ $page }}ページ目へ"
                                     class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-white px-3 text-sm font-bold tabular-nums text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">{{ $page }}</a>
