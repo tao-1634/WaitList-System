@@ -256,13 +256,13 @@ class RankingTest extends TestCase
         // 直前（5分以内）の記録は、黄色で目立たせる
         $this->get('/staff/scores')->assertOk()
             ->assertSee('記録1回・最後 14:10')
-            ->assertSee('bg-amber-200', false);
+            ->assertSee('bg-amber-400', false);
 
         // 時間がたつと、黄色ではなくなる
         $this->travel(6)->minutes();
         $this->get('/staff/scores')->assertOk()
             ->assertSee('記録1回・最後 14:10')
-            ->assertDontSee('bg-amber-200 font-bold', false);
+            ->assertDontSee('bg-amber-400 font-bold', false);
     }
 
     public function test_スコアの入力チェック(): void
