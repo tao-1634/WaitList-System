@@ -4,6 +4,7 @@
         'staff.index' => '店舗画面',
         'staff.scan' => '入店照合',
         'staff.scores.index' => 'スコア入力',
+        'staff.ranking' => 'ランキング',
         'staff.summary' => '集計',
     ];
 @endphp

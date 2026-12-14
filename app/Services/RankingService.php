@@ -75,4 +75,34 @@ class RankingService
     {
         return $this->all()->first(fn (array $entry) => $entry['user']->is($user));
     }
+
+    /**
+     * マイページに出す、その人の順位のまとめ。まだ記録がなければ null。
+     *
+     *   entry … 自分の順位と自己ベスト（all() の1件）
+     *   total … ランキングに載っている人数（「○人中」に使う）
+     *   above … 自分より1つ上の順位の人（1位なら null）。「あとPPDいくつで上がれるか」に使う
+     *
+     * @return array{entry: array{rank: int, user: User, best: DartScore, plays: int}, total: int, above: array{rank: int, user: User, best: DartScore, plays: int}|null}|null
+     */
+    public function standingOf(User $user): ?array
+    {
+        $all = $this->all();
+        $index = $all->search(fn (array $entry) => $entry['user']->is($user));
+
+        if ($index === false) {
+            return null;
+        }
+
+        $entry = $all[$index];
+
+        // 自分より上の人のうち、いちばん下の人（同じ順位の人は「上」に数えない）
+        $above = $all->take($index)->filter(fn (array $other) => $other['rank'] < $entry['rank'])->last();
+
+        return [
+            'entry' => $entry,
+            'total' => $all->count(),
+            'above' => $above,
+        ];
+    }
 }

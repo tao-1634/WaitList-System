@@ -6,6 +6,7 @@ use App\Enums\GameType;
 use App\Enums\ReservationStatus;
 use App\Models\Reservation;
 use App\Services\MemberQr;
+use App\Services\RankingService;
 use App\Services\ReceptionHours;
 use App\Services\ReservationService;
 use App\Services\TicketWatch;
@@ -28,6 +29,7 @@ class DashboardController extends Controller
         ReceptionHours $reception,
         MemberQr $qr,
         TicketWatch $watch,
+        RankingService $ranking,
     ): View {
         $reservations->expireOverdueCalls();
 
@@ -73,6 +75,10 @@ class DashboardController extends Controller
             'membersKey' => $watch->membersKey($tickets),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
+            // ダーツの自分の順位（まだ記録がなければ null）
+            'standing' => $ranking->standingOf($user),
+            // ダーツを出店しているときは、記録がなくても「順位」のカードを出す（記録のしかたを案内する）
+            'showRanking' => in_array(GameType::Darts, GameType::enabled(), true),
         ]);
     }
 

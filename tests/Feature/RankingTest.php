@@ -384,10 +384,11 @@ class RankingTest extends TestCase
         $this->get('/ranking')->assertRedirect(route('login'));
 
         $this->actingAs($me);
-        // マイページにはランキングの中身を出さず、メニューのリンクだけ
+        // マイページには自分の順位だけを出し、上位の一覧はランキングのページで見る
         $this->get('/dashboard')->assertOk()
             ->assertSee(route('ranking'))
-            ->assertDontSee('あなたの成績');
+            ->assertSee('ダーツの順位')
+            ->assertDontSee('TOP PLAYERS');
 
         // スタッフは参加者むけのページではなく、集計ページで見る
         $this->actingAs($this->staff());
@@ -439,8 +440,84 @@ class RankingTest extends TestCase
 
         $this->actingAs($this->staff());
         $this->get('/staff/summary')->assertOk()
-            ->assertSee($users[11]->nickname) // 集計ページは11位以下も全員出る
+            ->assertSee($users[9]->nickname)       // 集計ページは上位10人まで
+            ->assertDontSee($users[10]->nickname)  // 11位以下は、ランキング一覧のページで見る
+            ->assertSee(route('staff.ranking'))
             ->assertSee('12.0分');
+    }
+
+    public function test_マイページに自分の順位と参加人数と1つ上までの差が出る(): void
+    {
+        [$a, $b, $me, $d] = User::factory()->count(4)->create()->all();
+        $this->score($a, DartsGame::Game301, 15, 1);   // 20.00 → 1位
+        $this->score($b, DartsGame::Game301, 15, 1);   // 20.00 → 1位
+        $this->score($me, DartsGame::Game301, 21, 0);  // 14.33 → 3位
+        $this->score($me, DartsGame::Game301, 30, 1);  // 10.00（自己ベストではない）
+        $this->score($d, DartsGame::Game301, 30, 1);   // 10.00 → 4位
+
+        $standing = app(RankingService::class)->standingOf($me);
+        $this->assertSame(3, $standing['entry']['rank']);
+        $this->assertSame(4, $standing['total']);
+        $this->assertSame(1, $standing['above']['rank']);
+        $this->assertSame(2, $standing['entry']['plays']);
+
+        $this->actingAs($me);
+        $this->get('/dashboard')->assertOk()
+            ->assertSeeInOrder(['ダーツの順位', '3', '位', '参加 4人中', '14.33', '301点 ÷ 21本・プレイ2回'])
+            ->assertSee('1位まで、あと PPD')
+            ->assertSee('5.67'); // 20.00 − 14.3333 = 5.6667 → 切り上げて 5.67
+
+        // 1位の人には「いま1位です」
+        $this->actingAs($a);
+        $this->get('/dashboard')->assertOk()->assertSee('いま1位です');
+    }
+
+    public function test_マイページは記録がなければ順位のかわりに案内を出す(): void
+    {
+        $me = User::factory()->create();
+        $this->assertNull(app(RankingService::class)->standingOf($me));
+
+        $this->actingAs($me);
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('ダーツの順位')
+            ->assertSee('まだ記録がありません');
+    }
+
+    public function test_ダーツを出店しないときは記録のない人に順位のカードを出さない(): void
+    {
+        config(['ticket.games' => ['minigame']]);
+        $me = User::factory()->create();
+
+        $this->actingAs($me);
+        $this->get('/dashboard')->assertOk()->assertDontSee('ダーツの順位');
+    }
+
+    public function test_スタッフのランキング一覧には全員が出てニックネームで絞り込める(): void
+    {
+        $users = User::factory()->count(12)->sequence(fn ($seq) => ['nickname' => 'player'.($seq->index + 1)])->create();
+        foreach ($users as $i => $user) {
+            $this->score($user, DartsGame::Game301, 20 + $i, 0);
+        }
+
+        // 参加者は見られない
+        $this->actingAs($users[0]);
+        $this->get('/staff/ranking')->assertForbidden();
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/ranking')->assertOk()
+            ->assertSee('参加 12人')
+            ->assertSeeInOrder(['player1', 'player2', 'player11', 'player12']);
+
+        // 全角で打っても見つかる。順位は全員の中での順位のまま
+        $this->get('/staff/ranking?q='.urlencode('ＰＬＡＹＥＲ12'))->assertOk()
+            ->assertSee('player12')
+            ->assertDontSee('player11')
+            ->assertSee('<td class="py-2 pr-3 text-lg font-black tabular-nums">12</td>', false);
+
+        $this->get('/staff/ranking?q=nobody')->assertOk()->assertSee('ランキングにいません');
+
+        // 長すぎる検索語はエラー
+        $this->get('/staff/ranking?q='.str_repeat('a', 51))->assertSessionHasErrors('q');
     }
 
     public function test_cs_vをダウンロードできる(): void

@@ -34,7 +34,8 @@
             // 左の列（パソコン）に並ぶカードの数：整理券 ＋ 同行者の登録 ＋ 整理券を受け取る。会員証QRはこの行数ぶん右に伸ばす
             $leftCards = $entries->count()
                 + $entries->filter(fn ($e) => $e['own'] && $e['ticket']->companionLimit() > 0)->count()
-                + ($availableGames ? 1 : 0);
+                + ($availableGames ? 1 : 0)
+                + ($standing || $showRanking ? 1 : 0);
         @endphp
         <div class="dashboard-grid" style="--rows: {{ max(1, $leftCards) }}">
 
@@ -235,6 +236,53 @@
                         <p class="ticket-status-message">受付時間：{{ implode(' ／ ', $receptionLabels) }}</p>
                     @endif
                 @endif
+            </section>
+        @endif
+
+        {{--
+            ---- ダーツの自分の順位 ----
+            ランキングのページ（上位10人）に載っていない人も、ここで自分の順位がわかる。
+            順位の決め方は RankingService（1人につき自己ベストのPPDで決める）。
+        --}}
+        @if ($standing || $showRanking)
+            <section class="dashboard-card" aria-labelledby="my-rank-title">
+                <div class="dashboard-card-heading">
+                    <p class="eyebrow">YOUR RANK</p>
+                    <h2 id="my-rank-title">ダーツの順位</h2>
+                </div>
+
+                @if ($standing)
+                    @php
+                        $myBest = $standing['entry']['best'];
+                        $above = $standing['above'];
+                    @endphp
+                    <div class="queue-number-card">
+                        <span>あなたの順位</span>
+                        <strong class="tabular-nums">{{ $standing['entry']['rank'] }}<span class="ml-1 text-base tracking-normal">位</span></strong>
+                        <span class="ticket-game">参加 {{ $standing['total'] }}人中</span>
+                        <span class="ticket-game">
+                            自己ベスト PPD <span class="text-base font-black tabular-nums text-slate-900">{{ number_format($myBest->ppd, 2) }}</span>
+                        </span>
+                        <span class="ticket-game">
+                            {{ $myBest->game->label() }}・{{ $myBest->points_scored }}点 ÷ {{ $myBest->darts_thrown }}本・プレイ{{ $standing['entry']['plays'] }}回
+                        </span>
+                    </div>
+
+                    @if ($above)
+                        {{-- 1つ上の順位に並ぶには、PPDがあといくつ要るか（小数第2位で表示するので、表示の上でも差が0.01以上になるように切り上げる） --}}
+                        <p class="ticket-status-message">
+                            {{ $above['rank'] }}位まで、あと PPD <span class="font-black tabular-nums">{{ number_format(max(0.01, ceil(($above['best']->ppd - $myBest->ppd) * 100) / 100), 2) }}</span>
+                        </p>
+                    @else
+                        <p class="ticket-status-message font-bold">いま1位です！</p>
+                    @endif
+                @else
+                    <p class="ticket-status-message">
+                        まだ記録がありません。ダーツをプレイしたあと、スタッフに会員証QRを見せると記録されて、ここに順位が出ます。
+                    </p>
+                @endif
+
+                <a href="{{ route('ranking') }}" class="btn btn-quiet mt-4 w-full">上位のランキングを見る</a>
             </section>
         @endif
         </div>

@@ -44,6 +44,7 @@
                     <div class="queue-number-card">
                         <span>順位</span>
                         <strong class="tabular-nums">{{ $myEntry['rank'] }}<span class="ml-1 text-base tracking-normal">位</span></strong>
+                        <span class="ticket-game">参加 {{ $total }}人中</span>
                         <span class="ticket-game">
                             自己ベスト PPD <span class="text-base font-black tabular-nums text-slate-900">{{ number_format($myEntry['best']->ppd, 2) }}</span>
                         </span>

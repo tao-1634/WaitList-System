@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RankingController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\Staff\QueueController;
+use App\Http\Controllers\Staff\RankingController as StaffRankingController;
 use App\Http\Controllers\Staff\ScanController;
 use App\Http\Controllers\Staff\ScoreController;
 use App\Http\Controllers\Staff\SummaryController;
@@ -75,6 +76,9 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::get('/scores/{score}/edit', [ScoreController::class, 'edit'])->name('scores.edit');
     Route::put('/scores/{score}', [ScoreController::class, 'update'])->name('scores.update');
     Route::delete('/scores/{score}', [ScoreController::class, 'destroy'])->name('scores.destroy');
+
+    // ダーツのランキング（全員の一覧）。集計ページには上位だけを出す
+    Route::get('/ranking', [StaffRankingController::class, 'index'])->name('ranking');
 
     // 集計
     Route::get('/summary', [SummaryController::class, 'index'])->name('summary');
