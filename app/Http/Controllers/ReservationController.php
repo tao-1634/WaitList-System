@@ -24,11 +24,10 @@ class ReservationController extends Controller
      */
     public function create(Request $request, ReceptionHours $reception): View|RedirectResponse
     {
-        // 整理券はゲームごとに1枚まで。代表者・同行者として関わっているゲームは選べない
+        // 整理券は枠（ダーツ／ミニゲーム）ごとに1枚まで。代表者・同行者として関わっている枠のゲームは選べない
         // （同行者として組に参加している人は、そのゲームは代表者の整理券で入店する）
         $user = $request->user();
-        $held = $user->currentTickets()->map(fn ($r) => $r->game_type)->all();
-        $games = array_values(array_filter(GameType::enabled(), fn (GameType $game) => ! in_array($game, $held, true)));
+        $games = GameType::availableFor($user->currentTickets()->map(fn ($r) => $r->game_type)->all());
 
         // どのゲームも受け取れない人は、マイページで自分の整理券を見てもらう
         if ($games === []) {
@@ -39,7 +38,7 @@ class ReservationController extends Controller
 
         return view('reservations.create', [
             'games' => $games,
-            'maxPartySize' => (int) config('ticket.max_party_size'),
+            'maxPartySize' => max(array_map(fn (GameType $game) => $game->maxPartySize(), $games)),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
         ]);
@@ -49,7 +48,8 @@ class ReservationController extends Controller
     {
         $data = $request->validate([
             'game_type' => ['required', Rule::enum(GameType::class)->only(GameType::enabled())],
-            'party_size' => ['required', 'integer', 'between:1,'.config('ticket.max_party_size')],
+            // ゲームごとの上限（テーブルサッカーは2人まで、など）は、ReservationService::create() で確かめる
+            'party_size' => ['required', 'integer', 'min:1'],
         ], [
             'game_type' => 'ゲームを選んでください。',
             'party_size' => '人数を選んでください。',

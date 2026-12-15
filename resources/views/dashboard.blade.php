@@ -193,7 +193,8 @@
         --}}
         @if ($availableGames)
             @php
-                $availableNames = implode('・', array_map(fn ($g) => $g->label(), $availableGames));
+                // ミニゲームは種類が多いので、まとめて「ミニゲーム」と出す（例：「ダーツ・ミニゲーム」）
+                $availableNames = implode('・', array_values(array_unique(array_map(fn ($g) => $g->groupLabel(), $availableGames))));
             @endphp
             <section class="dashboard-card queue-card" aria-labelledby="reserve-title">
                 <div class="dashboard-card-heading">

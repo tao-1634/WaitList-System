@@ -18,8 +18,9 @@ use Illuminate\Support\Str;
  * ステータスを変える処理は、コントローラに直接書かず、必ずここを通す。
  *
  * 同時実行（2人が同時にボタンを押す）への備え:
- *   - 1アカウント・1ゲームにつき1予約 … トランザクション＋行ロック。すり抜けても、DBのUNIQUE制約（active_user_id, game_type）が止める
- *     （ダーツとミニゲームの整理券は、1枚ずつ同時に持てる）
+ *   - 1アカウント・1枠につき1予約 … トランザクション＋行ロック（アカウントの行をロックして、同じ人の操作を1つずつ処理する）。
+ *     枠は「ダーツ」と「ミニゲーム（ビリヤード・テーブルサッカー・エアホッケーのどれか）」（GameType::group()）。
+ *     ダーツとミニゲームの整理券は、1枚ずつ同時に持てる。同じゲームの2枚目は、DBのUNIQUE制約（active_user_id, game_type）も止める
  *   - 台数を超えて入店させない … そのゲームの「終わっていない予約」をまとめてロックしてから数える（lockLane）
  */
 class ReservationService
@@ -76,12 +77,13 @@ class ReservationService
             throw new TicketException("{$game->label()}の整理券は受け付けていません。");
         }
 
-        $max = (int) config('ticket.max_party_size');
+        $max = $game->maxPartySize();
         if ($partySize < 1 || $partySize > $max) {
-            throw new TicketException("人数は1〜{$max}人で指定してください。");
+            throw new TicketException("{$game->label()}の人数は1〜{$max}人で指定してください。");
         }
 
-        $alreadyHas = "すでに{$game->label()}の整理券をお持ちです。";
+        // ミニゲームは、種類が違っても1枚まで（例：ビリヤードを持っていると、エアホッケーは受け取れない）
+        $alreadyHas = "すでに{$game->groupLabel()}の整理券をお持ちです。";
 
         $this->expireOverdueCalls();
 
@@ -89,12 +91,12 @@ class ReservationService
             // 同じアカウントからの同時リクエストを、ここで1つずつに並ばせる
             User::query()->whereKey($user->getKey())->lockForUpdate()->first();
 
-            if ($user->activeReservations()->where('game_type', $game)->exists()) {
+            if ($user->activeReservations()->whereIn('game_type', $game->sameGroup())->exists()) {
                 throw new TicketException($alreadyHas);
             }
 
-            // 同じゲームの組に同行者として参加している人は、代表者の整理券で入店する（ほかのゲームなら受け取れる）
-            if ($user->activeGroups()->where('reservations.game_type', $game)->exists()) {
+            // 同じ枠の組に同行者として参加している人は、代表者の整理券で入店する（ほかの枠なら受け取れる）
+            if ($user->activeGroups()->whereIn('reservations.game_type', $game->sameGroup())->exists()) {
                 throw new TicketException(self::COMPANION_CANNOT_TAKE);
             }
 
@@ -380,15 +382,15 @@ class ReservationService
             return 'この組は途中退店があったため、同行者を追加できません。';
         }
 
-        // 同じゲームの整理券は、代表者・同行者あわせて1人1つまで（ほかのゲームの整理券を持っていても参加できる）
+        // 同じ枠（ダーツ／ミニゲーム）の整理券は、代表者・同行者あわせて1人1つまで（ほかの枠の整理券を持っていても参加できる）
         $game = $reservation->game_type;
 
-        if ($user->activeReservations()->where('game_type', $game)->exists()) {
-            return "ご自身の{$game->label()}の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。";
+        if ($user->activeReservations()->whereIn('game_type', $game->sameGroup())->exists()) {
+            return "ご自身の{$game->groupLabel()}の整理券をお持ちのため、同行者として参加できません。参加するには、先にご自身の整理券を取り消してください。";
         }
 
-        if ($user->activeGroups()->where('reservations.game_type', $game)->exists()) {
-            return "{$game->label()}のほかの組に、同行者として参加しています。";
+        if ($user->activeGroups()->whereIn('reservations.game_type', $game->sameGroup())->exists()) {
+            return "{$game->groupLabel()}のほかの組に、同行者として参加しています。";
         }
 
         if ($reservation->companions()->count() >= $reservation->companionLimit()) {

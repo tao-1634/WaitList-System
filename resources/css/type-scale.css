@@ -151,6 +151,13 @@
     font-size: 20px;
 }
 
+/* 長い名前（テーブルサッカーなど）は、スマホの2列でも1行に収まる大きさにする */
+.game-name-long {
+    font-size: 15px;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
 .game-description {
     font-size: 11px;
 }

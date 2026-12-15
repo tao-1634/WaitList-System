@@ -58,12 +58,8 @@ class DashboardController extends Controller
             ];
         });
 
-        // まだ整理券を受け取れるゲーム（関わっている整理券がないゲーム）
-        $heldGames = $tickets->map(fn (Reservation $r) => $r->game_type)->all();
-        $availableGames = array_values(array_filter(
-            GameType::enabled(),
-            fn (GameType $game) => ! in_array($game, $heldGames, true),
-        ));
+        // まだ整理券を受け取れるゲーム（関わっている整理券がない枠のゲーム）
+        $availableGames = GameType::availableFor($tickets->map(fn (Reservation $r) => $r->game_type)->all());
 
         return view('dashboard', [
             'user' => $user,

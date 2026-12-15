@@ -1,6 +1,7 @@
 // 各ファイルは「自分が担当する要素がページにあるときだけ」動く。
 import './clock';
 import './dashboard';
+import './party-size';
 import './password-toggle';
 import './staff-board';
 import './staff-scan';
