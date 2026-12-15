@@ -516,7 +516,14 @@ class HttpTest extends TestCase
             ->assertSee('data-fullscreen', false)
             ->assertSee('id="scan-dialog"', false)
             ->assertSee('action="'.route('staff.checkin').'"', false)
-            ->assertDontSee('aria-label="スタッフメニュー"', false);
+            ->assertDontSee('aria-label="スタッフメニュー"', false)
+            // 全画面ボタンと、全画面にできない端末（iPhone）向けの案内。ホーム画面に追加したときは、この画面を開く専用の manifest
+            ->assertSee('id="fullscreen-toggle"', false)
+            ->assertSee('id="fullscreen-help"', false)
+            ->assertSee(asset('scan.webmanifest'), false)
+            ->assertDontSee(asset('site.webmanifest'), false);
+        // ほかの画面は、ふつうの manifest のまま
+        $this->get('/staff/scan')->assertSee(asset('site.webmanifest'), false);
 
         // 呼び出す前に読み取るとエラー
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
@@ -732,23 +739,33 @@ class HttpTest extends TestCase
 
     public function test_どの画面にもサイトのアイコンが入っていて画像ファイルもある(): void
     {
-        $icons = ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png', 'site.webmanifest'];
+        $icons = ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png'];
 
-        // ふつうの画面（共通のレイアウト）と、スキャン専用の画面（レイアウトを使わない）の両方
+        // ふつうの画面（共通のレイアウト）と、スキャン専用の画面（レイアウトを使わない）の両方。
+        // スキャン専用の画面は、ホーム画面のアイコンからその画面を開く、専用の manifest を使う
         $pages = [
-            fn () => $this->get('/login'),
-            fn () => $this->actingAs(User::factory()->staff()->create())->get('/staff/scan/full'),
+            'site.webmanifest' => fn () => $this->get('/login'),
+            'scan.webmanifest' => fn () => $this->actingAs(User::factory()->staff()->create())->get('/staff/scan/full'),
         ];
-        foreach ($pages as $open) {
+        foreach ($pages as $manifest => $open) {
             $response = $open()->assertOk();
-            foreach ($icons as $file) {
+            foreach ([...$icons, $manifest] as $file) {
                 $response->assertSee('href="'.asset($file).'"', false);
             }
         }
 
         // 書いたファイルが public にあること（manifest の中の画像も）
-        $manifest = json_decode(file_get_contents(public_path('site.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
-        $files = array_merge($icons, array_map(fn ($icon) => ltrim($icon['src'], '/'), $manifest['icons']));
+        $files = [...$icons, ...array_keys($pages)];
+        foreach (array_keys($pages) as $manifest) {
+            $json = json_decode(file_get_contents(public_path($manifest)), true, flags: JSON_THROW_ON_ERROR);
+            $files = array_merge($files, array_map(fn ($icon) => ltrim($icon['src'], '/'), $json['icons']));
+        }
+
+        // スキャン専用の manifest は、その画面を全画面で開く
+        $scan = json_decode(file_get_contents(public_path('scan.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('/staff/scan/full', $scan['start_url']);
+        $this->assertSame('fullscreen', $scan['display']);
+
         foreach ($files as $file) {
             $this->assertFileExists(public_path($file));
         }

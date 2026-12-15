@@ -12,22 +12,47 @@
     {{-- JavaScriptからPOSTするときに使う、CSRF対策のトークン --}}
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#000000">
+    {{--
+        「ホーム画面に追加」して、そのアイコンから開いたときに、アドレスバーなしで開くための設定。
+        iPhone の Safari はページを全画面にする機能（Fullscreen API）がないので、iPhone ではこれが全画面の代わりになる。
+        - scan.webmanifest：開く画面（start_url）をこの画面にし、display を fullscreen にした、この画面専用の設定
+        - apple-mobile-web-app-*：manifest を読まない古い iPhone（iOS 16.3 まで）向け。
+          status-bar-style の black-translucent は、時計や電池の表示の下まで画面を広げる（上の帯は safe-area でずらす）
+    --}}
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="入店照合">
     <title>入店照合（スキャン専用） | {{ \App\Enums\GameType::shopName() }}</title>
-    @include('partials.site-icons')
+    @include('partials.site-icons', ['manifest' => 'scan.webmanifest'])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-black text-white antialiased">
     <div id="scanner" data-fullscreen class="fixed inset-0 flex flex-col">
         {{-- 上の帯：戻る・画面の名前・カメラの切り替え --}}
-        <header class="flex items-center justify-between gap-3 bg-black px-4 py-3">
+        {{-- 上は、ホーム画面から開いたときの時計や電池の表示（safe-area）の分だけ下げる。横向きのときは左右も --}}
+        <header class="flex items-center justify-between gap-2 bg-black pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))]">
             <a href="{{ route('staff.scan') }}"
                 class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm font-bold ring-1 ring-white/40 hover:bg-white/10">
                 <span aria-hidden="true">←</span><span class="ml-1">戻る</span>
             </a>
-            <h1 class="truncate text-base font-bold">入店照合</h1>
-            {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。選んだ向きは端末が覚える。 --}}
-            <button type="button" id="camera-switch"
-                class="hidden min-h-11 shrink-0 rounded-lg px-3 text-sm font-bold ring-1 ring-white/40 hover:bg-white/10"></button>
+            <h1 class="min-w-0 flex-1 truncate text-center text-base font-bold">入店照合</h1>
+            <div class="flex shrink-0 items-center gap-2">
+                {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。選んだ向きは端末が覚える。 --}}
+                <button type="button" id="camera-switch"
+                    class="hidden min-h-11 shrink-0 rounded-lg px-3 text-sm font-bold ring-1 ring-white/40 hover:bg-white/10"></button>
+                {{--
+                    全画面の切り替え（ブラウザのタブやアドレスバーを消す）。動きは resources/js/scan-fullscreen.js。
+                    iPhone では全画面にできないので、押すと「ホーム画面に追加」の案内を出す。
+                    ホーム画面から開いたとき（もう帯がない）は出さない。
+                --}}
+                <button type="button" id="fullscreen-toggle" aria-label="全画面にする" title="全画面にする" aria-pressed="false"
+                    class="hidden min-h-11 min-w-11 shrink-0 place-items-center rounded-lg ring-1 ring-white/40 hover:bg-white/10">
+                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path id="fullscreen-toggle-icon" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                    </svg>
+                </button>
+            </div>
         </header>
 
         {{-- カメラの映像（画面いっぱい） --}}
@@ -46,7 +71,7 @@
         </div>
 
         {{-- 下の帯：案内と、QRリーダー・整理番号の入力欄 --}}
-        <footer class="space-y-2 bg-black px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <footer class="space-y-2 bg-black pt-3 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
             <p id="camera-note" class="text-center text-lg font-bold" aria-live="polite"></p>
             <form method="POST" action="{{ route('staff.checkin') }}" class="mx-auto flex max-w-xl gap-2">
                 @csrf
@@ -60,5 +85,30 @@
     </div>
 
     @include('staff._scan-dialog')
+
+    {{--
+        全画面にできない端末（iPhone）や、全画面を断られたときの案内。動きは resources/js/scan-fullscreen.js。
+        data-platform で、iPhone・iPad向け（ios）と、それ以外（other）の手順を出し分ける。
+    --}}
+    <dialog id="fullscreen-help" aria-labelledby="fullscreen-help-title"
+        class="m-auto w-[min(92vw,30rem)] rounded-2xl bg-[#1c2233] text-white shadow-2xl ring-1 ring-white/20 backdrop:bg-black/70">
+        <div class="space-y-4 px-6 py-6 text-left">
+            <h2 id="fullscreen-help-title" class="text-xl font-black">アドレスバーなしで使うには</h2>
+            <p id="fullscreen-help-failed" class="text-sm text-white/80" hidden>このブラウザでは全画面にできませんでした。</p>
+            <div data-platform="ios" class="space-y-3">
+                <p class="text-sm text-white/80">iPhone の Safari は、ページを全画面にする機能がありません。この画面をホーム画面に追加して、そのアイコンから開くと、アドレスバーなしで使えます。</p>
+                <ol class="list-decimal space-y-1 pl-5 text-base font-bold">
+                    <li>Safari の共有ボタン（□に↑）→「ホーム画面に追加」</li>
+                    <li>「Webアプリとして開く」がオンになっているのを確かめて「追加」</li>
+                    <li>ホーム画面の「入店照合」アイコンから開く</li>
+                </ol>
+                <p class="text-sm text-white/80">初めて開いたときは、ログインとカメラの許可がもう一度いります（Safari とは別にログインを覚えるため）。</p>
+            </div>
+            <div data-platform="other" class="space-y-3" hidden>
+                <p class="text-sm text-white/80">ブラウザのメニュー（︙）から「ホーム画面に追加」（または「アプリをインストール」）をして、そのアイコンから開くと、アドレスバーなしで使えます。</p>
+            </div>
+            <button type="button" id="fullscreen-help-close" class="btn w-full bg-white text-slate-900 hover:bg-slate-100">閉じる</button>
+        </div>
+    </dialog>
 </body>
 </html>

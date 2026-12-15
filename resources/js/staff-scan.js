@@ -11,6 +11,7 @@
 //   /staff/scan/full … スキャンのためだけの画面（data-fullscreen）。カメラを画面いっぱいに出し、開いたらすぐ起動する
 
 import { createQrCamera, switchLabel } from './qr-camera';
+import { setupScanFullscreen } from './scan-fullscreen';
 
 const root = document.getElementById('scanner');
 
@@ -201,4 +202,7 @@ if (root) {
     // スキャン専用の画面は、開いたらすぐカメラを起動する
     // （初めて開いたときは、ブラウザがカメラの許可を聞く。許可されなければ「カメラを起動する」ボタンを出す）
     if (fullscreen) startCamera();
+
+    // スキャン専用の画面の「全画面」ボタン（ブラウザのタブやアドレスバーを消す）
+    if (fullscreen) setupScanFullscreen();
 }
