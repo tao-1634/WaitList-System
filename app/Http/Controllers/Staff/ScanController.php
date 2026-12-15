@@ -82,7 +82,7 @@ class ScanController extends Controller
 
         // 料金のあるゲームは、受け取る金額（組の合計）も出す
         if ($reservation->entry_fee !== null) {
-            $summary .= "。料金 {$reservation->entry_fee}円を受け取ってください";
+            $summary .= "。お客様から料金 {$reservation->entry_fee}円を集金してください";
         }
 
         return response()->json([

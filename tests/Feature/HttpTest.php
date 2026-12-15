@@ -224,7 +224,7 @@ class HttpTest extends TestCase
         $this->get('/staff')->assertOk()->assertSee('延長 +300円');
 
         $this->post("/staff/reservations/{$ticket->id}/extend")->assertRedirect(route('staff.index'))
-            ->assertSessionHas('status', "{$ticket->id}番を1ゲーム延長しました。追加料金 300円（3名）を受け取ってください。");
+            ->assertSessionHas('status', "{$ticket->id}番を1ゲーム延長しました。お客様から追加料金 300円（3名）を集金してください。");
         $ticket->refresh();
         $this->assertNotNull($ticket->extended_at);
         $this->assertSame(300, $ticket->extension_fee);
@@ -270,7 +270,7 @@ class HttpTest extends TestCase
         $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertOk()
             ->assertJson(['result' => 'entered'])
-            ->assertJsonPath('detail', "{$ticket->id}番・ビリヤード・3名。料金 300円を受け取ってください");
+            ->assertJsonPath('detail', "{$ticket->id}番・ビリヤード・3名。お客様から料金 300円を集金してください");
         $this->assertSame(300, $ticket->fresh()->entry_fee);
         $this->get('/staff')->assertOk()->assertSee('料金 300円');
 

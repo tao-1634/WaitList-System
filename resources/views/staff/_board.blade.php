@@ -194,7 +194,7 @@
                             {{-- 延長（延長できるゲームで、まだ延長していない組だけ）。押す前に、追加料金を受け取る --}}
                             @if (! $reservation->extended_at && ($fee = $reservation->extensionFeeQuote()))
                                 <form method="POST" action="{{ route('staff.extend', $reservation) }}"
-                                    onsubmit="return confirm(@js("{$reservation->id}番を1ゲーム延長します。追加料金は {$fee}円（{$reservation->party_size}名 × {$reservation->game_type->extensionFeePerPerson()}円）です。受け取りましたか？"));">
+                                    onsubmit="return confirm(@js("{$reservation->id}番を1ゲーム延長します。追加料金は {$fee}円（{$reservation->party_size}名 × {$reservation->game_type->extensionFeePerPerson()}円）です。お客様から集金しましたか？"));">
                                     @csrf
                                     <button type="submit" class="btn bg-white text-amber-900 ring-2 ring-amber-400 hover:bg-amber-50">延長 +{{ number_format($fee) }}円</button>
                                 </form>

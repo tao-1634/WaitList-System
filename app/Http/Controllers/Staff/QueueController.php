@@ -48,7 +48,7 @@ class QueueController extends Controller
     {
         return $this->run(function () use ($reservation) {
             $entered = $this->reservations->enter($reservation);
-            $fee = $entered->entry_fee !== null ? "料金 {$entered->entry_fee}円（{$entered->party_size}名分）を受け取ってください。" : '';
+            $fee = $entered->entry_fee !== null ? "お客様から料金 {$entered->entry_fee}円（{$entered->party_size}名分）を集金してください。" : '';
 
             return "{$entered->id}番を入店にしました。{$fee}";
         });
@@ -62,7 +62,7 @@ class QueueController extends Controller
         return $this->run(function () use ($reservation) {
             $extended = $this->reservations->extend($reservation);
 
-            return "{$extended->id}番を1ゲーム延長しました。追加料金 {$extended->extension_fee}円（{$extended->party_size}名）を受け取ってください。";
+            return "{$extended->id}番を1ゲーム延長しました。お客様から追加料金 {$extended->extension_fee}円（{$extended->party_size}名）を集金してください。";
         });
     }
 

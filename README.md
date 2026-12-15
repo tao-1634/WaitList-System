@@ -177,7 +177,7 @@ docker compose exec app php artisan staff:create
 | `tables` | ダーツ2・ビリヤード2・テーブルサッカー1・エアホッケー1 | 同時にプレイできる組数（台数）。`.env` の `TICKET_TABLES_DARTS` `TICKET_TABLES_BILLIARDS` `TICKET_TABLES_TABLE_SOCCER` `TICKET_TABLES_AIR_HOCKEY` でも変えられる（`TICKET_TABLES_MINIGAME` は種類を分けていなかったころの過去の整理券用） |
 | `max_party_size` | ダーツ4・ビリヤード4・テーブルサッカー2・エアホッケー2 | 1組の人数の上限（ゲームごと）。整理券を受け取る画面で、選んだゲームの上限までしか選べない。`.env` の `TICKET_MAX_PARTY_DARTS` などでも変えられる |
 | `play_minutes` | ミニゲーム（どの種類も）30分 | 1回のプレイ時間。整理券の選択肢に「1回30分」、店舗画面に終了予定の時刻を出す（自動で退店にはしない）。`.env` の `TICKET_PLAY_MINUTES_MINIGAME` |
-| `entry_fee_per_person` | ダーツ・ミニゲーム 各100円 | 入店のときに受け取る料金（1人あたり）。組の人数 × この金額を受け取る。整理券の選択肢に「1人100円」、マイページに組の合計（例：3名なら300円）を出し、入店照合で「料金 300円を受け取ってください」と出る。入店したときの合計金額を記録して、集計ページに合計が出る。`.env` の `TICKET_ENTRY_FEE_DARTS` / `TICKET_ENTRY_FEE_MINIGAME`（0 で料金なし） |
+| `entry_fee_per_person` | ダーツ・ミニゲーム 各100円 | 入店のときに受け取る料金（1人あたり）。組の人数 × この金額を受け取る。整理券の選択肢に「1人100円」、マイページに組の合計（例：3名なら300円）を出し、入店照合で「お客様から料金 300円を集金してください」と出る。入店したときの合計金額を記録して、集計ページに合計が出る。`.env` の `TICKET_ENTRY_FEE_DARTS` / `TICKET_ENTRY_FEE_MINIGAME`（0 で料金なし） |
 | `extension_fee_per_person` | ダーツ100円 | 延長（1ゲームだけ・1組1回まで）の追加料金。1人あたりの金額で、組の人数 × この金額を受け取る。店舗画面のプレイ中の組にある「延長」で記録し、集計ページに延長の組数と料金の合計が出る。`.env` の `TICKET_EXTENSION_FEE_DARTS` |
 | `darts_games` | 301 | スコア入力で選べるダーツのゲーム。`.env` の `TICKET_DARTS_GAMES`（`301,501` で両方）。501の過去の記録は残る |
 | `call_timeout_minutes` | 30 | 呼び出しから不在になるまでの分数 |
