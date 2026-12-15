@@ -48,7 +48,6 @@
 
             <div class="card-footer">
                 <span>学園祭 整理券システム</span>
-                <span aria-hidden="true">✳</span>
             </div>
         </div>
     </section>

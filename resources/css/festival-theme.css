@@ -366,11 +366,6 @@
   letter-spacing: .16em;
 }
 
-.card-footer span:last-child {
-  color: var(--accent);
-  font-size: 14px;
-}
-
 .member-panel {
   text-align: center;
 }
