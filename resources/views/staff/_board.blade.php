@@ -65,6 +65,14 @@
                     <p class="mt-2 text-sm text-slate-600">呼び出し中のお客様はいません。</p>
                 @endforelse
 
+                {{-- 保留ボタンの説明。ほかのゲームをプレイ中の人は飛ばすので、そのゲームの「退店」の押し忘れに注意してもらう --}}
+                @if ($lane['calling']->isNotEmpty())
+                    <p class="mt-3 text-xs text-slate-600">
+                        「保留」…お客様がほかのゲームを続けたいときなどに。順番待ちの最優先に戻ります。<br>
+                        <span class="font-bold text-amber-900">⚠ 保留中のお客様がほかのゲームをプレイ中のあいだは、飛ばして次の方を呼び出します。そのゲームの「退店」を押し忘れると、呼び出されないままになるので注意してください。</span>
+                    </p>
+                @endif
+
                 {{-- まだ来ていないお客様がいるときは、押しまちがいを防ぐために確認を出す --}}
                 <form method="POST" action="{{ route('staff.call', $game->value) }}" class="mt-3"
                     @if ($lane['calling']->isNotEmpty())
@@ -137,6 +145,12 @@
                             @endif
                             @if ($reservation->entry_fee !== null)
                                 <span class="block text-sm text-slate-600">料金 {{ number_format($reservation->entry_fee) }}円</span>
+                            @endif
+                            {{-- ほかのゲームの整理券を保留している組。「退店」を押すまで、保留した整理券は呼び出されない --}}
+                            @if ($holding = $lane['holdingOthers'][$reservation->id] ?? null)
+                                <span class="mt-1 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+                                    ⚠ {{ implode('・', $holding) }}のお客様です。プレイが終わったら、必ず「退店」を押してください（押すまで、保留した整理券は呼び出されません）。
+                                </span>
                             @endif
                             {{-- 延長した組（ダーツ。1組1回まで）。追加料金を受け取ったか確認できるように、金額も出す --}}
                             @if ($reservation->extended_at)

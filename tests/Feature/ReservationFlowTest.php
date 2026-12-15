@@ -701,6 +701,10 @@ class ReservationFlowTest extends TestCase
         $lane = $this->service->board()->firstWhere('game', GameType::Darts);
         $this->assertSame([$darts->id => 'ミニゲーム'], $lane['playingElsewhere']);
         $this->assertSame($other->id, $lane['nextId']);
+        // ミニゲームの「プレイ中」には、退店の押し忘れの注意を出すための情報が入る
+        $minigameLane = $this->service->board()->firstWhere('game', GameType::Minigame);
+        $this->assertSame(["ダーツ {$darts->id}番（保留中）"], $minigameLane['holdingOthers'][$minigame->id]);
+        $this->assertArrayNotHasKey($darts->id, $lane['holdingOthers']);
         $this->assertTrue($this->service->callNext(GameType::Darts)->is($other));
 
         // 保留中の人しか残っていなければ、理由を出して呼び出さない

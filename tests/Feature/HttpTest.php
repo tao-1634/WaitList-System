@@ -691,7 +691,9 @@ class HttpTest extends TestCase
         $this->actingAs(User::factory()->staff()->create());
 
         $this->post('/staff/call/darts');
-        $this->get('/staff/board')->assertOk()->assertSee('>保留</button>', false);
+        $this->get('/staff/board')->assertOk()
+            ->assertSee('>保留</button>', false)
+            ->assertSee('「退店」を押し忘れると、呼び出されないままになる');
 
         $this->post("/staff/reservations/{$reservation->id}/hold")
             ->assertRedirect(route('staff.index'))

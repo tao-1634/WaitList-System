@@ -598,13 +598,14 @@ class ReservationService
             ->get();
         $active = $all->groupBy(fn (Reservation $r) => $r->game_type->value);
         $others = $this->otherTickets($all);
+        $holdingOthers = $this->otherTickets($all, onlyHeld: true);
 
         // 出店中のゲームと、出店をやめたが受付中の整理券が残っているゲーム（片付けられるように出す）
         $games = collect(GameType::cases())
             ->filter(fn (GameType $game) => $game->isEnabled() || $active->has($game->value))
             ->values();
 
-        return $games->map(function (GameType $game) use ($active, $others) {
+        return $games->map(function (GameType $game) use ($active, $others, $holdingOthers) {
             $rows = $active->get($game->value, collect());
             $calling = $rows->where('status', ReservationStatus::Calling)->values();
             $arrived = $this->inArrivalOrder($rows->where('status', ReservationStatus::Arrived));
@@ -645,6 +646,9 @@ class ReservationService
                 'canCall' => $blockedReason === null,
                 'blockedReason' => $blockedReason,
                 'others' => $others,
+                // 組の誰かが、ほかのゲームの整理券を保留している組（整理番号 => 説明の文字列のリスト）。
+                // プレイ中の組に「退店」の押し忘れの注意を出すために使う（押し忘れると、保留した整理券が呼ばれないため）
+                'holdingOthers' => $holdingOthers,
             ];
         });
     }
@@ -652,11 +656,12 @@ class ReservationService
     /**
      * 組のメンバー（代表者・同行者）が持っている、ほかのゲームの整理券の説明。
      * 例：[12 => ['ミニゲーム 15番（プレイ中）']]。ほかのゲームの整理券がない組は入らない。
+     * onlyHeld が true なら、保留中の整理券だけ（例：[15 => ['ダーツ 12番（保留中）']]）。
      *
      * @param  Collection<int, Reservation>  $active  終わっていない整理券（user と companions を読み込み済み）
      * @return array<int, list<string>>
      */
-    private function otherTickets(Collection $active): array
+    private function otherTickets(Collection $active, bool $onlyHeld = false): array
     {
         // 人（ユーザーID）→ その人が関わっている整理券
         $byMember = [];
@@ -671,6 +676,7 @@ class ReservationService
             $lines = collect($this->memberIds($reservation))
                 ->flatMap(fn (int $id) => $byMember[$id] ?? [])
                 ->reject(fn (Reservation $other) => $other->game_type === $reservation->game_type)
+                ->filter(fn (Reservation $other) => ! $onlyHeld || $other->isHeld())
                 ->unique(fn (Reservation $other) => $other->getKey())
                 ->map(fn (Reservation $other) => "{$other->game_type->label()} {$other->id}番（".($other->isHeld() ? '保留中' : $other->status->label()).'）')
                 ->values()
