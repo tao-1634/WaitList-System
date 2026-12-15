@@ -598,4 +598,41 @@ class RankingTest extends TestCase
 
         $this->get('/staff/summary')->assertOk()->assertSee('301のゲームで');
     }
+
+    public function test_プロジェクター用のランキング画面と更新用の_json(): void
+    {
+        $users = User::factory()->count(12)->sequence(fn ($seq) => ['nickname' => 'player'.($seq->index + 1)])->create();
+        foreach ($users as $i => $user) {
+            $this->score($user, DartsGame::Game301, 20 + $i, 0);
+        }
+        $users[0]->update(['nickname' => '<b>bold</b>']);
+
+        // 参加者・ログインしていない人は見られない
+        $this->actingAs($users[1]);
+        $this->get('/staff/ranking/screen')->assertForbidden();
+        $this->getJson('/staff/ranking/screen/data')->assertForbidden();
+        auth()->logout();
+        $this->getJson('/staff/ranking/screen/data')->assertUnauthorized();
+
+        $this->actingAs($this->staff());
+        $this->get('/staff/ranking/screen')->assertOk()
+            ->assertSee('&lt;b&gt;bold&lt;/b&gt;', false)  // ニックネームはエスケープして出す
+            ->assertSee('player10')
+            ->assertDontSee('player11')                    // 上位10人まで
+            ->assertSee('整理券はこちら')
+            ->assertSee('<svg', false)
+            ->assertSee(route('staff.ranking.screen-data'));
+
+        $json = $this->getJson('/staff/ranking/screen/data')->assertOk()
+            ->assertJsonCount(10, 'entries')
+            ->assertJsonPath('total', 12)
+            ->assertJsonPath('entries.0.nickname', '<b>bold</b>')
+            ->assertJsonPath('entries.0.ppd', '15.05')
+            ->assertJsonPath('entries.9.rank', 10)
+            ->json();
+        // 出すのは順位・ニックネーム・PPD・プレイ回数だけ
+        $this->assertSame(['id', 'rank', 'nickname', 'ppd', 'plays'], array_keys($json['entries'][0]));
+
+        $this->get('/staff/ranking')->assertSee(route('staff.ranking.screen'));
+    }
 }

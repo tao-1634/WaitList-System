@@ -24,6 +24,7 @@
                 <a href="{{ route('staff.ranking') }}" class="btn btn-quiet">全員を表示</a>
             @endif
             <a href="{{ route('staff.summary.ranking-csv') }}" class="btn btn-quiet">CSVで保存</a>
+            <a href="{{ route('staff.ranking.screen') }}" class="btn btn-quiet" target="_blank" rel="noopener">プロジェクター用の画面を開く</a>
         </form>
 
         @if ($total === 0)

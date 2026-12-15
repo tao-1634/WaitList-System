@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\DartScore;
+use App\Services\MemberQr;
 use App\Services\RankingService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -38,6 +40,59 @@ class RankingController extends Controller
             'scoreCount' => DartScore::count(),
             'query' => $query,
         ]);
+    }
+
+    /**
+     * 教室のプロジェクターに映す、ランキングの画面。
+     * スタッフのパソコンで開いておけば、あとは数秒おきに自動で新しい順位に変わる（操作いらず）。
+     * 映すのはニックネームとPPDなど、ランキングのページに出しているものだけ。
+     * 右側に、整理券のサイトのQRコードを出す（見た人がその場で整理券を取れるように）。
+     */
+    public function screen(Request $request, RankingService $ranking, MemberQr $qr): View
+    {
+        $siteUrl = route('home');
+
+        return view('staff.ranking-screen', [
+            'data' => $this->screenPayload($ranking),
+            'siteUrl' => $siteUrl,
+            'siteQrSvg' => $qr->forText($siteUrl),
+            'interval' => self::SCREEN_REFRESH_SECONDS,
+        ]);
+    }
+
+    /** プロジェクターの画面が数秒おきに取りに来る、最新のランキング（JSON） */
+    public function screenData(RankingService $ranking): JsonResponse
+    {
+        return response()->json($this->screenPayload($ranking));
+    }
+
+    /** プロジェクターの画面に出す人数 */
+    public const SCREEN_LIMIT = 10;
+
+    /** プロジェクターの画面を更新する間隔（秒） */
+    public const SCREEN_REFRESH_SECONDS = 15;
+
+    /**
+     * プロジェクターの画面に出す中身。
+     * id は「同じ人か」を見分けるためだけに使う（順位が上がった人を光らせる）。
+     *
+     * @return array{entries: list<array{id: int, rank: int, nickname: string, ppd: string, plays: int}>, total: int, updated_at: string}
+     */
+    private function screenPayload(RankingService $ranking): array
+    {
+        $all = $ranking->all();
+
+        return [
+            'entries' => $all->take(self::SCREEN_LIMIT)->map(fn (array $entry) => [
+                'id' => $entry['user']->id,
+                'rank' => $entry['rank'],
+                'nickname' => $entry['user']->nickname,
+                'ppd' => number_format($entry['best']->ppd, 2),
+                'plays' => $entry['plays'],
+            ])->values()->all(),
+            'total' => $all->count(),
+            'updated_at' => now()->format('H:i'),
+        ];
     }
 
     /** 比べるための形にそろえる（全角英数字→半角、カタカナ・ひらがなはそのまま、小文字に） */

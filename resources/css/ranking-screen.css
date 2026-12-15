@@ -1,0 +1,278 @@
+/*
+ * プロジェクターに映すランキングの画面（staff/ranking-screen.blade.php）。
+ * 教室の後ろからでも読めるように、文字の大きさは画面の高さ（vh）と幅（vw）の小さいほうに合わせる。
+ * 16:9 のプロジェクターで、上位10人が1画面に収まる大きさにしてある。
+ */
+.rs-body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(0, 198, 225, 0.16), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(255, 230, 0, 0.1), transparent 40%),
+    var(--bg, #1c2233);
+  color: var(--ink, #f3f5fa);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* マウスを動かしていないあいだは、カーソルを消す（ranking-screen.js が付け外しする） */
+.rs-body.rs-idle,
+.rs-body.rs-idle * {
+  cursor: none !important;
+}
+
+.rs-screen {
+  --u: min(1vh, 0.5625vw); /* 1単位。16:9 の画面なら 1vh と同じ */
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 46);
+  gap: calc(var(--u) * 4);
+  height: 100vh;
+  padding: calc(var(--u) * 4) calc(var(--u) * 5);
+}
+
+.rs-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rs-header {
+  margin-bottom: calc(var(--u) * 2);
+}
+
+.rs-eyebrow {
+  margin: 0;
+  color: var(--accent, #ffe600);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.rs-title {
+  margin: calc(var(--u) * 0.4) 0 0;
+  font-size: calc(var(--u) * 6.2);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.rs-note {
+  margin: calc(var(--u) * 0.8) 0 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2.2);
+}
+
+.rs-list {
+  display: grid;
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  gap: calc(var(--u) * 0.9);
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rs-row {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 8) minmax(0, 1fr) auto calc(var(--u) * 24);
+  align-items: center;
+  gap: calc(var(--u) * 2.5);
+  padding: 0 calc(var(--u) * 2.5) 0 calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 1.2);
+  background: var(--surface, #303b58);
+  font-size: calc(var(--u) * 4);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rs-rank {
+  display: grid;
+  place-items: center;
+  height: calc(var(--u) * 6);
+  border-radius: 999px;
+  background: var(--surface-raised, #3a4666);
+  font-size: calc(var(--u) * 3.4);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 1〜3位はメダルの色 */
+.rs-row[data-rank='1'] .rs-rank { background: #fbbf24; color: #1c2233; }
+.rs-row[data-rank='2'] .rs-rank { background: #c9cfde; color: #1c2233; }
+.rs-row[data-rank='3'] .rs-rank { background: #fdba74; color: #1c2233; }
+.rs-row[data-rank='1'] {
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.28), var(--surface, #303b58) 60%);
+  font-size: calc(var(--u) * 4.6);
+}
+
+.rs-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rs-plays {
+  color: var(--muted, #b8c0d4);
+  font-size: 0.6em;
+  font-weight: 600;
+}
+
+.rs-ppd {
+  color: var(--accent, #ffe600);
+  font-size: 1.25em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rs-ppd small {
+  margin-right: 0.4em;
+  color: var(--muted, #b8c0d4);
+  font-size: 0.4em;
+  font-weight: 700;
+}
+
+/* 順位が上がった人・新しくランクインした人の行を、しばらく光らせる（ranking-screen.js が付ける） */
+.rs-row.rs-up {
+  animation: rs-glow 1.6s ease-in-out 4;
+  box-shadow: 0 0 0 calc(var(--u) * 0.35) var(--primary, #00c6e1);
+}
+
+.rs-row.rs-up .rs-name::after {
+  content: ' ▲UP';
+  color: var(--primary, #00c6e1);
+  font-size: 0.55em;
+  font-weight: 800;
+}
+
+@keyframes rs-glow {
+  0%, 100% { background-color: var(--surface, #303b58); }
+  50% { background-color: rgba(0, 198, 225, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-row.rs-up { animation: none; }
+}
+
+.rs-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin: 0;
+  color: var(--ink-soft, #dce0ea);
+  font-size: calc(var(--u) * 5);
+  font-weight: 800;
+  text-align: center;
+}
+
+.rs-empty[hidden],
+.rs-list[hidden],
+.rs-error[hidden],
+.rs-fullscreen[hidden] {
+  display: none;
+}
+
+/* ---- 右側：整理券のQRコードと、参加人数・更新時刻 ---- */
+.rs-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+  min-height: 0;
+}
+
+.rs-qr-card {
+  padding: calc(var(--u) * 3);
+  border-radius: calc(var(--u) * 2);
+  background: var(--surface, #303b58);
+  text-align: center;
+}
+
+.rs-qr-lead {
+  margin: 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 700;
+}
+
+.rs-qr-title {
+  margin: calc(var(--u) * 0.5) 0 calc(var(--u) * 2);
+  color: var(--accent, #ffe600);
+  font-size: calc(var(--u) * 4.2);
+  font-weight: 800;
+}
+
+/* QRコードは白い地でないと読み取れないことがあるので、白のままにする */
+.rs-qr {
+  padding: calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 1.2);
+  background: #fff;
+  line-height: 0;
+}
+
+.rs-qr svg {
+  width: 100%;
+  height: auto;
+}
+
+.rs-qr-url {
+  margin: calc(var(--u) * 1.5) 0 0;
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.rs-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 1.5);
+  margin: 0;
+}
+
+.rs-stats div {
+  padding: calc(var(--u) * 1.5);
+  border-radius: calc(var(--u) * 1.2);
+  background: var(--surface-sunken, #283149);
+  text-align: center;
+}
+
+.rs-stats dt {
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2);
+  font-weight: 700;
+}
+
+.rs-stats dd {
+  margin: calc(var(--u) * 0.4) 0 0;
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rs-error {
+  margin: 0;
+  padding: calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 1);
+  background: var(--danger-bg, #3f2430);
+  color: var(--danger-text, #ff8f8f);
+  font-size: calc(var(--u) * 2);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* 全画面にするボタン（全画面にしたら消える） */
+.rs-fullscreen {
+  position: fixed;
+  top: calc(var(--u) * 2);
+  right: calc(var(--u) * 2);
+  padding: 0.6em 1.2em;
+  border: 0;
+  border-radius: 0.5em;
+  background: var(--primary, #00c6e1);
+  color: var(--on-primary, #1c2233);
+  font: inherit;
+  font-size: calc(var(--u) * 2);
+  font-weight: 800;
+  cursor: pointer;
+}

@@ -80,6 +80,9 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
 
     // ダーツのランキング（全員の一覧）。集計ページには上位だけを出す
     Route::get('/ranking', [StaffRankingController::class, 'index'])->name('ranking');
+    // プロジェクターに映すランキング（大きな文字・自動で更新）
+    Route::get('/ranking/screen', [StaffRankingController::class, 'screen'])->name('ranking.screen');
+    Route::get('/ranking/screen/data', [StaffRankingController::class, 'screenData'])->name('ranking.screen-data');
 
     // 集計
     Route::get('/summary', [SummaryController::class, 'index'])->name('summary');
