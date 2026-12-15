@@ -22,6 +22,13 @@ if (board) {
                 return;
             }
 
+            // ログインが切れると、ログイン画面に移されて（リダイレクト）、ログイン画面のHTMLが返ってくる。
+            // そのまま差し替えると、店舗画面の中にログイン画面が入ってしまうので、ページごと読み直してログイン画面を出す
+            if (response.redirected) {
+                location.reload();
+                return;
+            }
+
             board.innerHTML = await response.text();
             // 差し替えた直後に、経過時間の表示をすぐ埋める（空欄が一瞬見えるのを防ぐ）
             tick();

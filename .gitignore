@@ -3,6 +3,11 @@
 .env
 .env.backup
 .env.production
+# .env.production.bak などの控え（秘密の値が入っている）もコミットしない
+.env.*
+!.env.example
+!.env.production.example
+*.bak
 .phpactor.json
 .phpunit.result.cache
 /.fleet
