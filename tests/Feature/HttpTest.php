@@ -684,6 +684,30 @@ class HttpTest extends TestCase
         $this->assertSame(ReservationStatus::Absence, $reservation->fresh()->status);
     }
 
+    public function test_店舗スタッフが呼び出しを保留すると最優先で待ち本人の画面にも出る(): void
+    {
+        $guest = User::factory()->create();
+        $reservation = app(ReservationService::class)->create($guest, GameType::Darts, 1);
+        $this->actingAs(User::factory()->staff()->create());
+
+        $this->post('/staff/call/darts');
+        $this->get('/staff/board')->assertOk()->assertSee('>保留</button>', false);
+
+        $this->post("/staff/reservations/{$reservation->id}/hold")
+            ->assertRedirect(route('staff.index'))
+            ->assertSessionHas('status');
+        $this->assertSame(ReservationStatus::Reserved, $reservation->fresh()->status);
+        $this->get('/staff/board')->assertOk()->assertSee('保留・最優先');
+
+        // 2回押しても、エラーになるだけ
+        $this->post("/staff/reservations/{$reservation->id}/hold")->assertSessionHasErrors('ticket');
+
+        $this->actingAs($guest);
+        $this->get('/dashboard')->assertOk()->assertSee('呼び出しを保留中です');
+        // 参加者は保留できない
+        $this->post("/staff/reservations/{$reservation->id}/hold")->assertForbidden();
+    }
+
     public function test_スタッフ作成コマンド(): void
     {
         $this->artisan('staff:create')

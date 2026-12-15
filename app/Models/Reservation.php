@@ -26,6 +26,7 @@ class Reservation extends Model
             'party_size' => 'integer',
             'called_at' => 'datetime',
             'arrived_at' => 'datetime',
+            'held_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'entry_fee' => 'integer',
             'extended_at' => 'datetime',
@@ -73,6 +74,12 @@ class Reservation extends Model
     {
         $this->status = $status;
         $this->active_user_id = $status->isActive() ? $this->user_id : null;
+    }
+
+    /** スタッフが呼び出しを保留した整理券か（順番待ちに戻って、最優先で待っている） */
+    public function isHeld(): bool
+    {
+        return $this->status === ReservationStatus::Reserved && $this->held_at !== null;
     }
 
     /**

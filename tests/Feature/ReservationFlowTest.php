@@ -635,4 +635,119 @@ class ReservationFlowTest extends TestCase
         $this->expectException(TicketException::class);
         $this->service->enter($reservation);
     }
+    // ---- 呼び出しの保留 ----
+
+    public function test_保留すると呼び出し中から外れて順番待ちの最優先になる(): void
+    {
+        $a = $this->reserve();
+        $b = $this->reserve();
+        $c = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+
+        $held = $this->service->hold($a);
+        $this->assertSame(ReservationStatus::Reserved, $held->status);
+        $this->assertNotNull($held->held_at);
+        $this->assertNull($held->callDeadline());
+        // 保留した人は、もとから待っている人より前
+        $this->assertSame(0, $this->service->waitingAhead($held));
+        $this->assertSame(1, $this->service->waitingAhead($b));
+        $this->assertSame(2, $this->service->waitingAhead($c));
+
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame([$a->id, $b->id, $c->id], $lane['waiting']->pluck('id')->all());
+        $this->assertSame($a->id, $lane['nextId']);
+        $this->assertTrue($lane['calling']->isEmpty());
+
+        // 次に呼び出すと、保留した人が先に呼ばれる。保留は解ける
+        $called = $this->service->callNext(GameType::Darts);
+        $this->assertTrue($called->is($a));
+        $this->assertSame(ReservationStatus::Calling, $called->status);
+        $this->assertNull($called->held_at);
+    }
+
+    public function test_保留した人が複数いれば保留した順に呼ばれる(): void
+    {
+        config(['ticket.tables.darts' => 3]);
+        $a = $this->reserve();
+        $b = $this->reserve();
+        $c = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+        $this->service->callNext(GameType::Darts);
+
+        $this->service->hold($b);
+        $this->travel(1)->minutes();
+        $this->service->hold($a);
+
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($b));
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($a));
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($c));
+    }
+
+    public function test_ミニゲームのプレイ中に保留したダーツはプレイが終わるまで飛ばされる(): void
+    {
+        config(['ticket.tables.darts' => 2]);
+        $user = User::factory()->create();
+        $darts = $this->service->create($user, GameType::Darts, 1);
+        $minigame = $this->service->create($user, GameType::Minigame, 1);
+        $other = $this->reserve();
+
+        // ミニゲームをプレイ中に、ダーツの順番が来た。お客様はミニゲームを続けたいので保留
+        $this->service->callNext(GameType::Minigame);
+        $this->service->checkIn((string) $minigame->id);
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($darts));
+        $this->service->hold($darts);
+
+        // プレイ中は飛ばして、次の人を呼び出す
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertSame([$darts->id => 'ミニゲーム'], $lane['playingElsewhere']);
+        $this->assertSame($other->id, $lane['nextId']);
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($other));
+
+        // 保留中の人しか残っていなければ、理由を出して呼び出さない
+        $lane = $this->service->board()->firstWhere('game', GameType::Darts);
+        $this->assertFalse($lane['canCall']);
+        $this->assertStringContainsString('保留中のお客様は、ほかのゲームをプレイ中です', $lane['blockedReason']);
+
+        // ミニゲームが終わったら、最優先で呼び出せる
+        $this->service->checkOut($minigame);
+        $this->assertTrue($this->service->callNext(GameType::Darts)->is($darts));
+    }
+
+    public function test_呼び出し中でない整理券は保留できない(): void
+    {
+        $reservation = $this->reserve();
+
+        $this->expectExceptionObject(new TicketException('呼び出し中のお客様ではありません。'));
+        $this->service->hold($reservation);
+    }
+
+    public function test_保留中の整理券は入店できず店舗が不在にでき本人は取り消せる(): void
+    {
+        $a = $this->reserve();
+        $b = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+        $this->service->hold($a);
+
+        try {
+            $this->service->checkIn($a->user->qr_token);
+            $this->fail('保留中なのに入店できてしまった');
+        } catch (TicketException $e) {
+            $this->assertSame('まだ呼び出されていません。', $e->getMessage());
+        }
+
+        $this->assertSame(ReservationStatus::Absence, $this->service->markAbsent($a)->status);
+
+        // 保留していない順番待ちは、不在にはできない（いままでどおり）
+        $this->expectException(TicketException::class);
+        $this->service->markAbsent($b);
+    }
+
+    public function test_保留中は本人が取り消せる(): void
+    {
+        $a = $this->reserve();
+        $this->service->callNext(GameType::Darts);
+        $this->service->hold($a);
+
+        $this->assertSame(ReservationStatus::Cancel, $this->service->cancel($a->user, GameType::Darts)->status);
+    }
 }

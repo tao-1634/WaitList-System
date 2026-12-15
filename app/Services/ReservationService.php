@@ -159,22 +159,28 @@ class ReservationService
         return DB::transaction(function () use ($game) {
             $lane = $this->lockLane($game);
 
+            $waiting = $this->inCallOrder($lane->where('status', ReservationStatus::Reserved));
+            $playingElsewhere = $this->heldPlayingElsewhere($waiting, $game);
+            $callable = $waiting->reject(fn (Reservation $r) => isset($playingElsewhere[$r->getKey()]))->values();
+
             $reason = $this->callBlockedReason(
                 tables: $game->tables(),
                 playing: $lane->where('status', ReservationStatus::Entering)->count(),
                 arrived: $lane->where('status', ReservationStatus::Arrived)->count(),
-                waiting: $lane->where('status', ReservationStatus::Reserved)->count(),
+                waiting: $callable->count(),
+                heldPlayingElsewhere: count($playingElsewhere),
             );
 
             if ($reason !== null) {
                 throw new TicketException("{$game->label()}：{$reason}");
             }
 
-            // $lane は整理番号の小さい順に並んでいるので、最初に見つかった順番待ちが先頭
+            // 保留した整理券（保留した順）→ ふつうの順番待ち（整理番号の小さい順）の先頭
             /** @var Reservation $next */
-            $next = $lane->firstWhere('status', ReservationStatus::Reserved);
+            $next = $callable->first();
             $next->applyStatus(ReservationStatus::Calling);
             $next->called_at = now();
+            $next->held_at = null;
             $next->save();
 
             return $next;
@@ -289,17 +295,59 @@ class ReservationService
     }
 
     /**
+     * 呼び出しの保留。店舗画面の「保留」ボタン用。呼び出し中（まだ来ていない）の組だけ。
+     *
+     * 例：ミニゲームのプレイ中にダーツの順番が来たが、お客様がミニゲームを続けたいとき。
+     * 保留した整理券は、呼び出し中から順番待ちに戻り、順番待ちの最優先になる（次に呼び出すとき、いちばん先に呼ばれる）。
+     * 30分の期限も止まる（呼び出し中ではなくなるため）。台はほかのお客様を呼び出して使える。
+     *
+     * ほかのゲームをプレイ中のあいだは、保留した整理券を飛ばして、次の人を呼び出す（heldPlayingElsewhere）。
+     * プレイが終わって「退店」になったら、最優先で呼び出せるようになる。
+     */
+    public function hold(Reservation $reservation): Reservation
+    {
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($reservation) {
+            // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す（2台の端末で同時に押しても1回だけ）
+            $fresh = Reservation::query()->lockForUpdate()->find($reservation->getKey());
+
+            if ($fresh === null || $fresh->status !== ReservationStatus::Calling) {
+                throw new TicketException('呼び出し中のお客様ではありません。');
+            }
+
+            $fresh->applyStatus(ReservationStatus::Reserved);
+            $fresh->held_at = now();
+            $fresh->save();
+
+            return $fresh;
+        });
+    }
+
+    /**
      * 店舗が手動で不在にする（30分を待たずに取り消したいとき。到着済みの人が帰ってしまったときも使う）。
+     * 保留中の整理券も、不在にできる（保留したまま帰ってしまったとき）。
      */
     public function markAbsent(Reservation $reservation): Reservation
     {
-        return $this->transition(
-            $reservation,
-            from: [ReservationStatus::Calling, ReservationStatus::Arrived],
-            to: ReservationStatus::Absence,
-            timestamp: 'cancelled_at',
-            error: '呼び出し中のお客様ではありません。',
-        );
+        $this->expireOverdueCalls();
+
+        return DB::transaction(function () use ($reservation) {
+            $fresh = Reservation::query()->lockForUpdate()->find($reservation->getKey());
+
+            $absentable = $fresh !== null
+                && (in_array($fresh->status, [ReservationStatus::Calling, ReservationStatus::Arrived], true) || $fresh->isHeld());
+
+            if (! $absentable) {
+                throw new TicketException('呼び出し中のお客様ではありません。');
+            }
+
+            $fresh->applyStatus(ReservationStatus::Absence);
+            $fresh->cancelled_at = now();
+            $fresh->save();
+
+            return $fresh;
+        });
     }
 
     // ---- 同行者 ----
@@ -509,13 +557,25 @@ class ReservationService
 
     /**
      * 自分より前に待っている組数（同じゲームの中で）。
+     * 保留した整理券は、ふつうの順番待ちより前（保留した順）に並ぶ（inCallOrder と同じ並び）。
      */
     public function waitingAhead(Reservation $reservation): int
     {
-        return Reservation::query()
+        $waiting = Reservation::query()
             ->where('game_type', $reservation->game_type)
-            ->where('status', ReservationStatus::Reserved)
-            ->where('id', '<', $reservation->getKey())
+            ->where('status', ReservationStatus::Reserved);
+
+        if ($reservation->held_at !== null) {
+            return $waiting
+                ->whereNotNull('held_at')
+                ->where(fn ($q) => $q
+                    ->where('held_at', '<', $reservation->held_at)
+                    ->orWhere(fn ($q) => $q->where('held_at', $reservation->held_at)->where('id', '<', $reservation->getKey())))
+                ->count();
+        }
+
+        return $waiting
+            ->where(fn ($q) => $q->whereNotNull('held_at')->orWhere('id', '<', $reservation->getKey()))
             ->count();
     }
 
@@ -525,7 +585,7 @@ class ReservationService
      * others は「この組の誰かが、ほかのゲームの整理券も持っている」ときの一覧（整理番号 => 説明の文字列のリスト）。
      * 例：ミニゲームをプレイ中の人の、ダーツの順番が来たとき。スタッフが店舗画面で気づけるようにする。
      *
-     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, free: int, canCall: bool, blockedReason: ?string, others: array<int, list<string>>}>
+     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, nextId: ?int, playingElsewhere: array<int, string>, free: int, canCall: bool, blockedReason: ?string, others: array<int, list<string>>}>
      */
     public function board(): Collection
     {
@@ -549,13 +609,22 @@ class ReservationService
             $calling = $rows->where('status', ReservationStatus::Calling)->values();
             $arrived = $this->inArrivalOrder($rows->where('status', ReservationStatus::Arrived));
             $playing = $rows->where('status', ReservationStatus::Entering)->values();
-            $waiting = $rows->where('status', ReservationStatus::Reserved)->values();
+            // 呼び出す順（保留した整理券が先）
+            $waiting = $this->inCallOrder($rows->where('status', ReservationStatus::Reserved));
+            $playingElsewhere = $this->heldPlayingElsewhere($waiting, $game);
+            $next = $waiting->first(fn (Reservation $r) => ! isset($playingElsewhere[$r->getKey()]));
 
             $tables = $game->tables();
 
             // 「次を呼び出す」が押せない理由。押せるときは null。
             // 理由を画面に出して、スタッフが「なぜ押せないのか」で迷わないようにする。
-            $blockedReason = $this->callBlockedReason($tables, $playing->count(), $arrived->count(), $waiting->count());
+            $blockedReason = $this->callBlockedReason(
+                $tables,
+                $playing->count(),
+                $arrived->count(),
+                $waiting->count() - count($playingElsewhere),
+                count($playingElsewhere),
+            );
 
             return [
                 'game' => $game,
@@ -565,7 +634,12 @@ class ReservationService
                 // 来店したが満台だったお客様。到着が早い順。上から「空き」の数だけ入店させられる
                 'arrived' => $arrived,
                 'playing' => $playing,
+                // 呼び出す順。保留した整理券が先頭に来る
                 'waiting' => $waiting,
+                // 次に「次のお客様を呼び出す」で呼ばれる整理番号（いなければ null）
+                'nextId' => $next?->getKey(),
+                // 保留中で、ほかのゲームをプレイ中の整理券（整理番号 => ゲーム名）。プレイが終わるまで呼び出さない
+                'playingElsewhere' => $playingElsewhere,
                 // 空いている台数
                 'free' => max(0, $tables - $playing->count()),
                 'canCall' => $blockedReason === null,
@@ -598,7 +672,7 @@ class ReservationService
                 ->flatMap(fn (int $id) => $byMember[$id] ?? [])
                 ->reject(fn (Reservation $other) => $other->game_type === $reservation->game_type)
                 ->unique(fn (Reservation $other) => $other->getKey())
-                ->map(fn (Reservation $other) => "{$other->game_type->label()} {$other->id}番（{$other->status->label()}）")
+                ->map(fn (Reservation $other) => "{$other->game_type->label()} {$other->id}番（".($other->isHeld() ? '保留中' : $other->status->label()).'）')
                 ->values()
                 ->all();
 
@@ -629,12 +703,13 @@ class ReservationService
      *
      * 呼び出し中でまだ来ていないお客様（calling）が何組いても、呼び出しは止めない。
      */
-    private function callBlockedReason(int $tables, int $playing, int $arrived, int $waiting): ?string
+    private function callBlockedReason(int $tables, int $playing, int $arrived, int $waiting, int $heldPlayingElsewhere = 0): ?string
     {
         return match (true) {
             $playing >= $tables => '満台です。「退店」を押すと、次のお客様を呼び出せます。',
             // 空いた台は、先に到着して待っているお客様のもの
             $playing + $arrived >= $tables => '到着済みのお客様を、先に入店させてください。',
+            $waiting === 0 && $heldPlayingElsewhere > 0 => '保留中のお客様は、ほかのゲームをプレイ中です。そのゲームが「退店」になると呼び出せます。',
             $waiting === 0 => '順番待ちのお客様がいません。',
             default => null,
         };
@@ -683,6 +758,60 @@ class ReservationService
         return $reservations
             ->sortBy(fn (Reservation $r) => [$r->arrived_at?->getTimestamp(), $r->getKey()])
             ->values();
+    }
+
+    /**
+     * 順番待ちを、呼び出す順に並べる。
+     * 保留した整理券が先（保留した順）、そのあとふつうの順番待ち（整理番号の小さい順）。
+     *
+     * @param  Collection<int, Reservation>  $reservations
+     * @return Collection<int, Reservation>
+     */
+    private function inCallOrder(Collection $reservations): Collection
+    {
+        return $reservations
+            ->sortBy(fn (Reservation $r) => [$r->held_at === null ? 1 : 0, $r->held_at?->getTimestamp() ?? 0, $r->getKey()])
+            ->values();
+    }
+
+    /**
+     * 保留中の整理券のうち、組の誰かが、ほかのゲームをプレイ中（入店中）のもの。
+     * そのゲームのプレイが終わるまでは呼び出さない（呼んでも来られず、台が空いたままになるため）。
+     *
+     * @param  Collection<int, Reservation>  $waiting  同じゲームの順番待ち
+     * @return array<int, string> 整理番号 => プレイ中のゲーム名
+     */
+    private function heldPlayingElsewhere(Collection $waiting, GameType $game): array
+    {
+        $held = $waiting->filter(fn (Reservation $r) => $r->held_at !== null);
+        if ($held->isEmpty()) {
+            return [];
+        }
+
+        // ほかのゲームをプレイ中の人（ユーザーID => ゲーム名）
+        $playing = [];
+        Reservation::query()
+            ->with('companions:id')
+            ->where('game_type', '!=', $game)
+            ->where('status', ReservationStatus::Entering)
+            ->get()
+            ->each(function (Reservation $r) use (&$playing) {
+                foreach ($this->memberIds($r) as $id) {
+                    $playing[$id] = $r->game_type->label();
+                }
+            });
+
+        $result = [];
+        foreach ($held->load('companions:id') as $reservation) {
+            foreach ($this->memberIds($reservation) as $id) {
+                if (isset($playing[$id])) {
+                    $result[$reservation->getKey()] = $playing[$id];
+                    break;
+                }
+            }
+        }
+
+        return $result;
     }
 
     /**

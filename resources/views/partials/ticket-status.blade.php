@@ -15,7 +15,15 @@
             <span class="waiting-label">あなたの前の待ち組数</span>
             <p><strong data-waiting-ahead="{{ $ticket->id }}" class="tabular-nums">{{ $waitingAhead }}</strong><span>組</span></p>
         </div>
-        <p class="ticket-status-message">順番が来たら、この画面でお知らせします。</p>
+        @if ($ticket->held_at)
+            {{-- スタッフが呼び出しを保留した整理券。順番待ちの最優先で待っている --}}
+            <div class="mt-4 rounded-lg bg-indigo-50 px-4 py-3 ring-2 ring-indigo-300">
+                <p class="font-black text-indigo-900">呼び出しを保留中です</p>
+                <p class="mt-1 text-sm font-bold text-indigo-900">次に台が空いたら、優先してお呼びします。ほかのゲームをプレイ中のときは、終わってからお呼びします。</p>
+            </div>
+        @else
+            <p class="ticket-status-message">順番が来たら、この画面でお知らせします。</p>
+        @endif
         @break
 
     @case(ReservationStatus::Calling)

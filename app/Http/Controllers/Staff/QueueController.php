@@ -75,6 +75,18 @@ class QueueController extends Controller
         });
     }
 
+    /**
+     * 呼び出しの保留（ほかのゲームを続けたいお客様など）。順番待ちの最優先に戻す。
+     */
+    public function hold(Reservation $reservation): RedirectResponse
+    {
+        return $this->run(function () use ($reservation) {
+            $this->reservations->hold($reservation);
+
+            return "{$reservation->id}番を保留にしました。順番待ちの最優先になり、次に呼び出すときに最初に呼ばれます。";
+        });
+    }
+
     public function absent(Reservation $reservation): RedirectResponse
     {
         return $this->run(function () use ($reservation) {

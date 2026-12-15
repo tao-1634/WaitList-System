@@ -46,11 +46,19 @@
                                 <span class="font-bold tabular-nums text-slate-900" data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></span>で自動取り消し
                             </span>
                         </div>
-                        <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
-                            onsubmit="return confirm('{{ $reservation->id }}番を不在にします。よろしいですか？');">
-                            @csrf
-                            <button type="submit" class="btn btn-danger">不在</button>
-                        </form>
+                        <div class="flex shrink-0 gap-2">
+                            {{-- 保留：お客様がほかのゲームを続けたいときなど。呼び出しをやめて、順番待ちの最優先に戻す --}}
+                            <form method="POST" action="{{ route('staff.hold', $reservation) }}"
+                                onsubmit="return confirm('{{ $reservation->id }}番の呼び出しを保留にします。順番待ちの最優先に戻り、次に呼び出すときに最初に呼ばれます。よろしいですか？');">
+                                @csrf
+                                <button type="submit" class="btn bg-white text-indigo-900 ring-2 ring-indigo-400 hover:bg-indigo-50">保留</button>
+                            </form>
+                            <form method="POST" action="{{ route('staff.absent', $reservation) }}"
+                                onsubmit="return confirm('{{ $reservation->id }}番を不在にします。よろしいですか？');">
+                                @csrf
+                                <button type="submit" class="btn btn-danger">不在</button>
+                            </form>
+                        </div>
                         @include('staff._members')
                     </div>
                 @empty
@@ -163,25 +171,33 @@
             <div>
                 <h3 class="mb-2 flex items-baseline justify-between text-sm font-bold text-slate-700">
                     <span>順番待ち</span>
-                    <span class="text-xs font-normal text-slate-500">上から順に呼び出されます</span>
+                    <span class="text-xs font-normal text-slate-500">上から順に呼び出されます（保留中のお客様が最優先）</span>
                 </h3>
 
                 <ol class="space-y-2">
                     @forelse ($lane['waiting'] as $reservation)
+                        @php
+                            // 次に「次のお客様を呼び出す」で呼ばれる組（保留中でほかのゲームをプレイ中の組は飛ばす）
+                            $isNext = $reservation->id === $lane['nextId'];
+                            $playingElsewhere = $lane['playingElsewhere'][$reservation->id] ?? null;
+                        @endphp
                         <li @class([
                             'flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1',
-                            // 先頭（次に呼び出される組）だけ色を変える
-                            'bg-indigo-50 ring-2 ring-indigo-400' => $loop->first,
-                            'bg-white ring-slate-200' => ! $loop->first,
+                            // 次に呼び出される組だけ色を変える
+                            'bg-indigo-50 ring-2 ring-indigo-400' => $isNext,
+                            'bg-white ring-slate-200' => ! $isNext,
                         ])>
                             {{-- 何番目に呼ばれるか --}}
                             <span @class([
                                 'flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full text-center leading-none',
-                                'bg-indigo-600 text-indigo-950' => $loop->first,
-                                'bg-slate-100 text-slate-700' => ! $loop->first,
+                                'bg-indigo-600 text-indigo-950' => $isNext,
+                                'bg-slate-100 text-slate-700' => ! $isNext,
                             ])>
-                                @if ($loop->first)
+                                @if ($isNext)
                                     <span class="text-sm font-black">次</span>
+                                @elseif ($playingElsewhere)
+                                    {{-- ほかのゲームが終わるまで飛ばされる（順番の数字は出さない） --}}
+                                    <span class="text-xs font-black">保留</span>
                                 @else
                                     <span class="text-base font-black tabular-nums">{{ $loop->iteration }}</span>
                                     <span class="text-[0.625rem] font-bold">番目</span>
@@ -194,12 +210,30 @@
                                     <span class="ml-1 font-bold">グループ</span>
                                 </span>
                                 <span class="block text-sm text-slate-600">{{ $reservation->party_size }}名・{{ $reservation->created_at->format('H:i') }} 受付</span>
+                                {{-- 保留中（呼び出したが、お客様の都合で待ってもらっている組）。順番待ちの最優先 --}}
+                                @if ($reservation->held_at)
+                                    <span class="mt-1 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-sm font-bold text-indigo-900 ring-1 ring-indigo-300">
+                                        {{ $reservation->held_at->format('H:i') }} 保留・最優先
+                                    </span>
+                                    @if ($playingElsewhere)
+                                        <span class="block text-sm font-bold text-slate-700">{{ $playingElsewhere }}をプレイ中（「退店」になったら呼び出せます）</span>
+                                    @endif
+                                @endif
                             </div>
 
                             <p class="shrink-0 text-right text-xs text-slate-600">
                                 待ち時間
                                 <span class="block text-base font-bold tabular-nums text-slate-900" data-since="{{ $reservation->created_at->getTimestampMs() }}"></span>
                             </p>
+
+                            {{-- 保留したまま帰ってしまったときのために、保留中の組は不在にできる --}}
+                            @if ($reservation->held_at)
+                                <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
+                                    onsubmit="return confirm('{{ $reservation->id }}番（保留中）を不在にします。よろしいですか？');">
+                                    @csrf
+                                    <button type="submit" class="btn btn-danger">不在</button>
+                                </form>
+                            @endif
 
                             @include('staff._members')
                         </li>
