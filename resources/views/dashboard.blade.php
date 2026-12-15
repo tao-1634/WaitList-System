@@ -282,6 +282,29 @@
                     </p>
                 @endif
 
+                {{-- ---- 1回ごとの記録（1回目、2回目…）。自己ベストの回に印を付ける ---- --}}
+                @if ($myScores->isNotEmpty())
+                    @php $bestId = $standing['entry']['best']->id ?? null; @endphp
+                    <h3 class="mt-5 text-sm font-bold text-slate-700">1回ごとの記録（{{ $myScores->count() }}回）</h3>
+                    <ol class="mt-2 divide-y divide-slate-200 rounded-lg ring-1 ring-slate-200">
+                        @foreach ($myScores as $score)
+                            @php $isBest = $score->id === $bestId; @endphp
+                            <li @class(['flex items-center gap-3 px-3 py-2.5', 'bg-amber-50' => $isBest])>
+                                <span class="w-12 shrink-0 text-sm font-black tabular-nums">{{ $loop->iteration }}回目</span>
+                                <span class="min-w-0 flex-1 text-xs text-slate-600">
+                                    <span class="block tabular-nums">{{ $score->created_at->format('n/j H:i') }}・{{ $score->game->label() }}</span>
+                                    <span class="block tabular-nums">{{ $score->points_scored }}点 ÷ {{ $score->darts_thrown }}本・{{ $score->finished() ? '上がり' : "残り{$score->remaining_points}点" }}</span>
+                                </span>
+                                <span class="shrink-0 text-right">
+                                    @if ($isBest)<span class="block text-[10px] font-bold text-amber-700">自己ベスト</span>@endif
+                                    <span class="text-xs text-slate-500">PPD</span>
+                                    <span class="text-lg font-black tabular-nums">{{ number_format($score->ppd, 2) }}</span>
+                                </span>
+                            </li>
+                        @endforeach
+                    </ol>
+                @endif
+
                 <a href="{{ route('ranking') }}" class="btn btn-quiet mt-4 w-full">上位のランキングを見る</a>
             </section>
         @endif

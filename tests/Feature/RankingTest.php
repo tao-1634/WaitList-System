@@ -472,6 +472,27 @@ class RankingTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('いま1位です');
     }
 
+    public function test_マイページで1回ごとの点数を見られる(): void
+    {
+        $me = User::factory()->create();
+        $other = User::factory()->create();
+        $this->score($me, DartsGame::Game301, 30, 1);   // 1回目 10.00
+        $this->score($other, DartsGame::Game301, 9, 0); // ほかの人の記録は出さない
+        $this->score($me, DartsGame::Game301, 21, 0);   // 2回目 14.33 ← 自己ベスト
+        $this->score($me, DartsGame::Game301, 24, 61);  // 3回目 10.00
+
+        $this->actingAs($me);
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('1回ごとの記録（3回）')
+            ->assertSeeInOrder([
+                '1回目', '300点 ÷ 30本', '残り1点', '10.00',
+                '2回目', '301点 ÷ 21本', '上がり', '自己ベスト', '14.33',
+                '3回目', '240点 ÷ 24本', '残り61点', '10.00',
+            ])
+            ->assertDontSee('4回目')
+            ->assertDontSee('33.44');
+    }
+
     public function test_マイページは記録がなければ順位のかわりに案内を出す(): void
     {
         $me = User::factory()->create();

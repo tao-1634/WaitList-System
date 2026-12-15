@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\GameType;
 use App\Enums\ReservationStatus;
+use App\Models\DartScore;
 use App\Models\Reservation;
 use App\Services\MemberQr;
 use App\Services\RankingService;
@@ -79,6 +80,8 @@ class DashboardController extends Controller
             'standing' => $ranking->standingOf($user),
             // ダーツを出店しているときは、記録がなくても「順位」のカードを出す（記録のしかたを案内する）
             'showRanking' => in_array(GameType::Darts, GameType::enabled(), true),
+            // ダーツの記録を、プレイした順（1回目、2回目…）に。スタッフが記録を消したときは、残っている記録で数え直す
+            'myScores' => DartScore::query()->whereBelongsTo($user)->orderBy('id')->get(),
         ]);
     }
 
