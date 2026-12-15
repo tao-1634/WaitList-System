@@ -8,6 +8,7 @@ use App\Exceptions\TicketException;
 use App\Models\Reservation;
 use App\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -217,6 +218,8 @@ class ReservationService
                 throw new TicketException($reason);
             }
 
+            $this->ensureNotPlayingElsewhere($reservation);
+
             return $this->admit($reservation, $lane);
         }, self::ATTEMPTS);
     }
@@ -236,6 +239,8 @@ class ReservationService
             if ($fresh === null || $fresh->status !== ReservationStatus::Arrived) {
                 throw new TicketException('到着済みのお客様ではありません。');
             }
+
+            $this->ensureNotPlayingElsewhere($fresh);
 
             $this->admit($fresh, $lane);
 
@@ -643,6 +648,9 @@ class ReservationService
                 'nextId' => $next?->getKey(),
                 // 保留中で、ほかのゲームをプレイ中の整理券（整理番号 => ゲーム名）。プレイが終わるまで呼び出さない
                 'playingElsewhere' => $playingElsewhere,
+                // 呼び出し中・到着済みで、組の誰かがほかのゲームをプレイ中の整理券（整理番号 => ゲーム名）。
+                // そのゲームを退店するまで入店できないので、店舗画面で知らせる（保留を勧める）
+                'blockedByPlay' => $this->playingElsewhere($calling->concat($arrived), $game),
                 // 空いている台数
                 'free' => max(0, $tables - $playing->count()),
                 'canCall' => $blockedReason === null,
@@ -792,8 +800,32 @@ class ReservationService
      */
     private function heldPlayingElsewhere(Collection $waiting, GameType $game): array
     {
-        $held = $waiting->filter(fn (Reservation $r) => $r->held_at !== null);
-        if ($held->isEmpty()) {
+        return $this->playingElsewhere($waiting->filter(fn (Reservation $r) => $r->held_at !== null), $game);
+    }
+
+    /**
+     * 入店させる前の確認。組の誰かが、ほかのゲームをプレイ中（入店して、まだ退店していない）なら入店させない。
+     * 同じ人が2つのゲームに同時に入店しないようにする（ユーザー決定 12/15）。
+     * 先にプレイ中のゲームの「退店」を押してもらう。
+     */
+    private function ensureNotPlayingElsewhere(Reservation $reservation): void
+    {
+        $game = $this->playingElsewhere(collect([$reservation]), $reservation->game_type)[$reservation->getKey()] ?? null;
+
+        if ($game !== null) {
+            throw new TicketException("{$game}をプレイ中のお客様です。{$game}の「退店」を押してから、入店させてください。");
+        }
+    }
+
+    /**
+     * 渡した整理券のうち、組の誰か（代表者・同行者）が、ほかのゲームをプレイ中のもの。
+     *
+     * @param  Collection<int, Reservation>  $reservations  game の整理券
+     * @return array<int, string> 整理番号 => プレイ中のゲーム名
+     */
+    private function playingElsewhere(Collection $reservations, GameType $game): array
+    {
+        if ($reservations->isEmpty()) {
             return [];
         }
 
@@ -811,7 +843,7 @@ class ReservationService
             });
 
         $result = [];
-        foreach ($held->load('companions:id') as $reservation) {
+        foreach ((new EloquentCollection($reservations->all()))->load('companions:id') as $reservation) {
             foreach ($this->memberIds($reservation) as $id) {
                 if (isset($playing[$id])) {
                     $result[$reservation->getKey()] = $playing[$id];

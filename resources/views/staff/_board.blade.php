@@ -76,6 +76,10 @@
                                 {{ $reservation->called_at->format('H:i') }} 呼び出し・
                                 <span class="font-bold tabular-nums text-slate-900" data-deadline="{{ $reservation->callDeadline()->getTimestampMs() }}"></span>で自動取り消し
                             </span>
+                            {{-- ほかのゲームをプレイ中の組は、そのゲームを退店するまで入店できない --}}
+                            @if ($busy = $lane['blockedByPlay'][$reservation->id] ?? null)
+                                <span class="mt-1 block text-sm font-bold text-amber-900">⚠ {{ $busy }}をプレイ中のため、入店できません。続けたいときは「保留」を押してください。</span>
+                            @endif
                         </div>
                         <div class="flex shrink-0 gap-2">
                             {{-- 保留：お客様がほかのゲームを続けたいときなど。呼び出しをやめて、順番待ちの最優先に戻す --}}
@@ -135,6 +139,9 @@
                                     <span class="font-bold tabular-nums text-slate-900" data-since="{{ $reservation->arrived_at->getTimestampMs() }}"></span>
                                 </span>
                             </p>
+                            @if ($busy = $lane['blockedByPlay'][$reservation->id] ?? null)
+                                <p class="mt-1 text-sm font-bold text-amber-900">⚠ {{ $busy }}をプレイ中のため、{{ $busy }}の「退店」まで入店できません。</p>
+                            @endif
                             @include('staff._members')
                             <div class="mt-2 flex gap-2">
                                 {{-- 上から「空いている台の数」だけ押せる --}}
