@@ -1,6 +1,22 @@
-{{-- 待機列の本体。ゲームごとに「呼び出し中」「到着済み」「プレイ中」「順番待ち」を並べる。 --}}
-<div @class(['grid gap-5', 'md:grid-cols-2' => $board->count() > 1])>
-    @foreach ($board as $lane)
+{{-- 待機列の本体。ゲームごとに「呼び出し中」「到着済み」「プレイ中」「順番待ち」を並べる。
+     ダーツとミニゲーム（ビリヤード・テーブルサッカー・エアホッケー）は、見出しと線で区切って別のまとまりにする。 --}}
+@php
+    $groups = $board->groupBy(fn (array $lane) => $lane['game']->group());
+@endphp
+<div class="space-y-10">
+@foreach ($groups as $lanes)
+    <div class="space-y-4" aria-labelledby="board-group-{{ $lanes->first()['game']->group() }}">
+        @if ($groups->count() > 1)
+            {{-- まとまりの見出し（例：「ミニゲーム ビリヤード・テーブルサッカー・エアホッケー」）と区切り線 --}}
+            <div class="flex items-center gap-4 border-t-4 border-cyan-400 pt-4">
+                <h2 id="board-group-{{ $lanes->first()['game']->group() }}" class="text-2xl font-black tracking-wide">{{ $lanes->first()['game']->groupLabel() }}</h2>
+                @if ($lanes->first()['game']->isMinigame())
+                    <p class="text-sm font-bold text-slate-500">{{ $lanes->map(fn (array $lane) => $lane['game']->label())->implode('・') }}</p>
+                @endif
+            </div>
+        @endif
+<div @class(['grid gap-5', 'md:grid-cols-2' => $lanes->count() > 1, '2xl:grid-cols-3' => $lanes->count() > 2])>
+    @foreach ($lanes as $lane)
         @php
             $game = $lane['game'];
         @endphp
@@ -8,7 +24,10 @@
         {{-- min-w-0：長いニックネームがあっても、カードが画面の幅からはみ出さないようにする --}}
         <section class="card min-w-0 space-y-5">
             <header>
-                <h2 class="text-xl font-bold">{{ $game->label() }}</h2>
+                {{-- 見出し「ダーツ」の下のダーツの列は、同じ名前を2回出さない --}}
+                @if ($groups->count() === 1 || $game->isMinigame())
+                    <h3 class="text-xl font-bold">{{ $game->label() }}</h3>
+                @endif
                 {{-- 台の使われ方。「プレイ中＋空き＝台数」になる。呼び出し中は、まだ来ていない組数。 --}}
                 <dl class="mt-2 grid grid-cols-4 gap-2 text-center text-sm">
                     <div class="rounded-lg bg-emerald-50 py-2 ring-1 ring-emerald-200">
@@ -258,4 +277,7 @@
             </div>
         </section>
     @endforeach
+</div>
+    </div>
+@endforeach
 </div>
