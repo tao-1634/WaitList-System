@@ -270,7 +270,7 @@ class HttpTest extends TestCase
         $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertOk()
             ->assertJson(['result' => 'entered'])
-            ->assertJsonPath('detail', "{$ticket->id}番・ビリヤード・3名。お客様から料金 300円を集金してください");
+            ->assertJsonPath('detail', "{$ticket->id}番・ビリヤード・3名。料金 300円（3名分）をお支払いください");
         $this->assertSame(300, $ticket->fresh()->entry_fee);
         $this->get('/staff')->assertOk()->assertSee('料金 300円');
 

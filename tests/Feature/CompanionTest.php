@@ -172,7 +172,7 @@ class CompanionTest extends TestCase
             'ok' => true,
             'result' => 'entered',
             'message' => 'だいひょう様の組 いらっしゃいませ',
-            'detail' => "{$reservation->id}番・ダーツ・3名（同行者 どうこう様のQRで照合）。お客様から料金 300円を集金してください",
+            'detail' => "{$reservation->id}番・ダーツ・3名（同行者 どうこう様のQRで照合）。料金 300円（3名分）をお支払いください",
         ]);
         $this->assertSame(ReservationStatus::Entering, $reservation->fresh()->status);
 
@@ -190,7 +190,7 @@ class CompanionTest extends TestCase
 
         $this->postJson('/staff/checkin', ['code' => $reservation->user->qr_token])->assertOk()->assertJson([
             'message' => 'だいひょう様 いらっしゃいませ',
-            'detail' => "{$reservation->id}番・ダーツ・2名。お客様から料金 200円を集金してください",
+            'detail' => "{$reservation->id}番・ダーツ・2名。料金 200円（2名分）をお支払いください",
         ]);
     }
 

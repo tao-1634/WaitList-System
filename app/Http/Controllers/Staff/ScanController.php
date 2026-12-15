@@ -80,9 +80,9 @@ class ScanController extends Controller
             ]);
         }
 
-        // 料金のあるゲームは、受け取る金額（組の合計）も出す
+        // 料金のあるゲームは、金額（組の合計）も出す。照合の画面はお客様も見るので、お客様に向けた言い方にする
         if ($reservation->entry_fee !== null) {
-            $summary .= "。お客様から料金 {$reservation->entry_fee}円を集金してください";
+            $summary .= "。料金 {$reservation->entry_fee}円（{$reservation->party_size}名分）をお支払いください";
         }
 
         return response()->json([
