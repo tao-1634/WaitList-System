@@ -3,9 +3,21 @@
 @php
     $groups = $board->groupBy(fn (array $lane) => $lane['game']->group());
 @endphp
-<div class="space-y-10">
+{{-- 横画面（iPad横・PC）では、ダーツ（左）とミニゲーム（右）を左右に並べる。縦画面では上下に並べる。
+     左右に並べるときの幅：ダーツ1列分、ミニゲーム2列分（ミニゲームの3種類は2列で並ぶ）。
+     画面の幅はレイアウトで上限があるので、広い画面でも4列にはしない（1列が細くなりすぎるため）。 --}}
+@php
+    $sideBySide = $groups->count() > 1;
+@endphp
+<div @class([
+    'grid gap-10 items-start',
+    'lg:landscape:grid-cols-3 lg:landscape:gap-6' => $sideBySide,
+])>
 @foreach ($groups as $lanes)
-    <div class="space-y-4" aria-labelledby="board-group-{{ $lanes->first()['game']->group() }}">
+    <div @class([
+        'min-w-0 space-y-4',
+        'lg:landscape:col-span-2' => $sideBySide && $lanes->first()['game']->isMinigame(),
+    ]) aria-labelledby="board-group-{{ $lanes->first()['game']->group() }}">
         @if ($groups->count() > 1)
             {{-- まとまりの見出し（例：「ミニゲーム ビリヤード・テーブルサッカー・エアホッケー」）と区切り線 --}}
             <div class="flex items-center gap-4 border-t-4 border-cyan-400 pt-4">
@@ -15,7 +27,7 @@
                 @endif
             </div>
         @endif
-<div @class(['grid gap-5', 'md:grid-cols-2' => $lanes->count() > 1, '2xl:grid-cols-3' => $lanes->count() > 2])>
+<div @class(['grid gap-5', 'md:grid-cols-2' => $lanes->count() > 1])>
     @foreach ($lanes as $lane)
         @php
             $game = $lane['game'];
