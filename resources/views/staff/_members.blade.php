@@ -44,7 +44,7 @@
                 <span class="flex min-w-0 items-center gap-2">
                     <span class="min-w-0 truncate font-bold">{{ $member->nickname }}様</span>
                     @if ($isRepresentative)
-                        <span class="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">代表</span>
+                        <span class="shrink-0 rounded-lg bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">代表</span>
                     @endif
                 </span>
                 @if ($canSplit)

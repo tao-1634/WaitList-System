@@ -56,7 +56,7 @@
                     <h2 id="ticket-status-title-{{ $ticket->id }}">{{ $game->label() }}の整理券</h2>
                     @unless ($own)
                         <p>
-                            <span class="mr-1 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-800">同行者として参加中</span>
+                            <span class="mr-1 inline-block rounded-lg bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-800">同行者として参加中</span>
                             <span class="font-bold text-slate-700">{{ $ticket->user->nickname }}様の組</span>
                         </p>
                     @endunless
@@ -122,7 +122,7 @@
                             </summary>
 
                             {{-- 会員証QRと見分けられるように、点線の枠と色を変える --}}
-                            <div class="mt-4 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50 p-4 text-center">
+                            <div class="mt-4 rounded-lg border-2 border-dashed border-indigo-300 bg-indigo-50 p-4 text-center">
                                 <p class="font-bold text-indigo-900">同行者用QRコード</p>
                                 <p class="mt-1 text-xs text-indigo-900">
                                     同じ組の方に、スマホのカメラで読み取ってもらってください。<br>
@@ -139,12 +139,12 @@
                     @else
                         @if ($ticket->status === ReservationStatus::Entering)
                             {{-- 入店したあと。同行者用QRコードは出さない --}}
-                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">入店したため、同行者は追加できません。</p>
+                            <p class="mt-4 rounded-lg bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">入店したため、同行者は追加できません。</p>
                         @elseif ($ticket->member_checked_out_at)
                             {{-- スタッフが組の1人を途中退店にしたあと。同行者用QRコードは出さない --}}
-                            <p class="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">途中退店があったため、同行者は追加できません。</p>
+                            <p class="mt-4 rounded-lg bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 ring-1 ring-slate-200">途中退店があったため、同行者は追加できません。</p>
                         @else
-                            <p class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
+                            <p class="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 ring-1 ring-emerald-200">人数分の同行者が登録されました。</p>
                         @endif
                     @endif
 

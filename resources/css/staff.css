@@ -7,7 +7,7 @@
 }
 
 .ft-staff .card {
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
 }
 
 /* 店舗画面は表が多いので、横にはみ出すものはカードの中でスクロールさせる */

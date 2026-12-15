@@ -76,7 +76,7 @@
   min-width: 0;
   padding: 29px 30px;
   border: 1px solid rgba(255, 255, 255, .06);
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   background: var(--surface);
   box-shadow: 0 22px 65px rgba(0, 0, 0, .28);
 }
@@ -105,7 +105,7 @@
   justify-content: center;
   margin-top: 21px;
   border: 1px dashed var(--line-strong);
-  border-radius: 5px;
+  border-radius: var(--radius-ui);
   background: var(--surface-sunken);
 }
 
@@ -165,7 +165,7 @@
   margin-top: 18px;
   padding: 18px 18px 14px;
   border: 1px solid rgba(255, 230, 0, .4);
-  border-radius: 5px;
+  border-radius: var(--radius-ui);
   background: var(--notice-bg);
   text-align: center;
 }
@@ -232,7 +232,7 @@
   margin-top: 22px;
   padding: 11px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-ui);
   background: white; /* QRコードは白い地でないと読み取れないことがあるので、ダークテーマでも白のまま */
 }
 
@@ -260,7 +260,7 @@
   margin: 0 auto;
   padding: 38px 28px;
   border: 1px solid rgba(255, 255, 255, .06);
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   background: var(--surface);
   box-shadow: 0 22px 65px rgba(0, 0, 0, .28);
   text-align: center;

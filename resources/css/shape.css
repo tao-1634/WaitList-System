@@ -1,10 +1,9 @@
 /*
  * 角の丸みをそろえる（festival-theme.css などのあとに読み込んで、上書きする）。
  *
- * カードも、ボタン・入力欄・カードの中の枠も、すべて 8px にする
- * （集計画面のカードと、スタッフメニューのボタン「店舗画面」の丸みが基準）。
- * まるい印（「代表」などのバッジ、ランキングの順位）と、ロゴ、入店照合のポップアップは対象外。
- * Tailwind の rounded-md / rounded-lg / rounded-xl / rounded-2xl も、app.css の @theme で 8px にしている。
+ * カードも、ボタン・入力欄・カードの中の枠も、ロゴも、すべて var(--radius-ui)（app.css の @theme で 8px）にする。
+ * まるい印（ランキングの順位など、縦横が同じ大きさの丸）だけは対象外。
+ * Tailwind の rounded-sm〜rounded-3xl も、app.css の @theme で同じ値にしている。
  */
 
 /* ボタン */
@@ -12,14 +11,14 @@
 .secondary-button,
 .site-header .account-nav .text-button,
 .dashboard-content > nav a {
-    border-radius: 8px;
+    border-radius: var(--radius-ui);
 }
 
 /* 入力欄 */
 .auth-card input,
 .people-input-wrap,
 .people-input-wrap select {
-    border-radius: 8px;
+    border-radius: var(--radius-ui);
 }
 
 /* カードの中の枠・お知らせ */
@@ -32,10 +31,10 @@
 .game-option-content,
 .ticket-number-card,
 .member-badge {
-    border-radius: 8px;
+    border-radius: var(--radius-ui);
 }
 
-/* パスワードの表示ボタンは入力欄の中にあるので、入力欄の丸みに合わせる */
+/* パスワードの表示ボタン（入力欄の中）も同じ丸み */
 .password-toggle {
-    border-radius: 6px;
+    border-radius: var(--radius-ui);
 }

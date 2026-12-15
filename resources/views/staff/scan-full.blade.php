@@ -91,7 +91,7 @@
         data-platform で、iPhone・iPad向け（ios）と、それ以外（other）の手順を出し分ける。
     --}}
     <dialog id="fullscreen-help" aria-labelledby="fullscreen-help-title"
-        class="m-auto w-[min(92vw,30rem)] rounded-2xl bg-[#1c2233] text-white shadow-2xl ring-1 ring-white/20 backdrop:bg-black/70">
+        class="m-auto w-[min(92vw,30rem)] rounded-lg bg-[#1c2233] text-white shadow-2xl ring-1 ring-white/20 backdrop:bg-black/70">
         <div class="space-y-4 px-6 py-6 text-left">
             <h2 id="fullscreen-help-title" class="text-xl font-black">アドレスバーなしで使うには</h2>
             <p id="fullscreen-help-failed" class="text-sm text-white/80" hidden>このブラウザでは全画面にできませんでした。</p>

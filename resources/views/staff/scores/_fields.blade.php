@@ -12,7 +12,7 @@
     <legend class="field-label">ゲーム</legend>
     <div @class(['grid gap-3', 'grid-cols-2' => count($games) > 1])>
         @foreach ($games as $game)
-            <label class="flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-white px-3 text-lg font-black tabular-nums ring-1 ring-slate-300 has-checked:bg-indigo-50 has-checked:text-indigo-800 has-checked:ring-2 has-checked:ring-indigo-600">
+            <label class="flex min-h-12 cursor-pointer items-center justify-center rounded-lg bg-white px-3 text-lg font-black tabular-nums ring-1 ring-slate-300 has-checked:bg-indigo-50 has-checked:text-indigo-800 has-checked:ring-2 has-checked:ring-indigo-600">
                 <input type="radio" name="game" value="{{ $game->value }}" class="sr-only" required
                     @checked($currentGame === $game->value)>
                 {{ $game->label() }}

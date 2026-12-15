@@ -23,7 +23,7 @@
                     <input type="hidden" name="player_id" value="{{ $selectedPlayer?->id }}">
 
                     {{-- 選んだあと --}}
-                    <div id="player-selected" @class(['flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 ring-2 ring-emerald-500', 'hidden' => ! $selectedPlayer])>
+                    <div id="player-selected" @class(['flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-4 py-3 ring-2 ring-emerald-500', 'hidden' => ! $selectedPlayer])>
                         <p class="min-w-0 truncate text-2xl font-black text-emerald-900">
                             <span id="player-selected-name">{{ $selectedPlayer?->nickname }}</span>
                             <span class="text-base">様</span>
@@ -43,7 +43,7 @@
                                     @foreach ($candidates as $candidate)
                                         <button type="button"
                                             @class([
-                                                'inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-base font-bold ring-1',
+                                                'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-base font-bold ring-1',
                                                 'bg-emerald-50 text-emerald-900 ring-emerald-400 hover:bg-emerald-100' => $candidate['playing'],
                                                 'bg-slate-100 text-slate-700 ring-slate-300 hover:bg-slate-200' => ! $candidate['playing'],
                                             ])
@@ -53,7 +53,7 @@
                                             {{-- 今回の来店で、もう記録したか。直前（数分以内）に記録した人は目立たせる --}}
                                             @if ($candidate['recorded'] > 0)
                                                 <span @class([
-                                                    'rounded-md px-1.5 py-0.5 text-xs',
+                                                    'rounded-lg px-1.5 py-0.5 text-xs',
                                                     'bg-amber-400 font-bold text-[#1c2233]' => $candidate['recent'],
                                                     'bg-black/20 font-normal text-slate-600' => ! $candidate['recent'],
                                                 ])>記録{{ $candidate['recorded'] }}回・最後 {{ $candidate['last_recorded_at']->format('H:i') }}</span>
@@ -67,7 +67,7 @@
                         <div>
                             <p class="text-xs font-bold text-slate-600">上にいない人（同じ組の人など）は、会員証QRを読み取る</p>
                             <button type="button" id="player-camera" class="btn btn-quiet mt-1 w-full">会員証QRを読み取る</button>
-                            <video class="mt-3 hidden w-full rounded-xl bg-black" muted playsinline></video>
+                            <video class="mt-3 hidden w-full rounded-lg bg-black" muted playsinline></video>
                             {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。 --}}
                             <button type="button" id="player-camera-switch" class="btn btn-quiet mt-3 hidden w-full"></button>
                         </div>
@@ -85,7 +85,7 @@
                         同じ人の記録が直前にあったので、まだ保存していない。
                         別のゲームなら、もう一度押せば保存される（confirm_duplicate_for にその人のIDを入れて送る）。
                     --}}
-                    <div role="alert" class="rounded-xl bg-amber-50 px-4 py-4 ring-2 ring-amber-400">
+                    <div role="alert" class="rounded-lg bg-amber-50 px-4 py-4 ring-2 ring-amber-400">
                         <p class="font-black text-amber-950">
                             {{ $duplicate['nickname'] }}様は、{{ $duplicate['minutes_ago'] === 0 ? '1分以内' : $duplicate['minutes_ago'].'分前' }}に記録があります。まだ保存していません。
                         </p>

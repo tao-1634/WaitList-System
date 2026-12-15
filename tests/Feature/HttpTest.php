@@ -736,7 +736,7 @@ class HttpTest extends TestCase
             ->assertRedirect(route('staff.index'))
             ->assertSessionHas('status');
         $this->assertSame(ReservationStatus::Reserved, $reservation->fresh()->status);
-        $this->get('/staff/board')->assertOk()->assertSee('保留・最優先');
+        $this->get('/staff/board')->assertOk()->assertSee('保留中・最優先');
 
         // 2回押しても、エラーになるだけ
         $this->post("/staff/reservations/{$reservation->id}/hold")->assertSessionHasErrors('ticket');

@@ -4,7 +4,7 @@
     上の「投げた本数」「残りの点数」に自動で入れる。動きは resources/js/staff-dart-pad.js。
     サーバーに送るのは今までと同じ2つの数字だけなので、ここで入れた内訳は保存されない。
 --}}
-<details id="dart-pad" class="group rounded-xl bg-slate-50 ring-1 ring-slate-300">
+<details id="dart-pad" class="group rounded-lg bg-slate-50 ring-1 ring-slate-300">
     <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
         <span>自動で計算できない台：ダーツ盤をタップして計算</span>
         <span aria-hidden="true" class="text-indigo-700 transition group-open:rotate-180">▼</span>

@@ -184,7 +184,7 @@
 
 .rs-qr-card {
   padding: calc(var(--u) * 3);
-  border-radius: calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 1.2);
   background: var(--surface, #303b58);
   text-align: center;
 }
@@ -253,7 +253,7 @@
 .rs-error {
   margin: 0;
   padding: calc(var(--u) * 1.2);
-  border-radius: calc(var(--u) * 1);
+  border-radius: calc(var(--u) * 1.2);
   background: var(--danger-bg, #3f2430);
   color: var(--danger-text, #ff8f8f);
   font-size: calc(var(--u) * 2);
@@ -268,7 +268,7 @@
   right: calc(var(--u) * 2);
   padding: 0.6em 1.2em;
   border: 0;
-  border-radius: 0.5em;
+  border-radius: calc(var(--u) * 1.2);
   background: var(--primary, #00c6e1);
   color: var(--on-primary, #1c2233);
   font: inherit;

@@ -62,7 +62,7 @@
             </header>
 
             {{-- 呼び出し中（まだ来ていないお客様。何組いてもよい） --}}
-            <div class="rounded-xl bg-amber-50 p-4 ring-2 ring-amber-200">
+            <div class="rounded-lg bg-amber-50 p-4 ring-2 ring-amber-200">
                 <h3 class="text-base font-bold text-amber-400">呼び出し中（来店を待っています）</h3>
 
                 @forelse ($lane['calling'] as $reservation)
@@ -120,7 +120,7 @@
 
             {{-- 到着済み（呼び出されて来店したが、満台だったお客様。30分の期限は止まっている） --}}
             @if ($lane['arrived']->isNotEmpty())
-                <div class="rounded-xl bg-sky-50 p-4 ring-1 ring-sky-200">
+                <div class="rounded-lg bg-sky-50 p-4 ring-1 ring-sky-200">
                     <h3 class="text-sm font-bold text-sky-900">到着済み（台が空くのを待っています）</h3>
                     <p class="mt-1 text-xs text-slate-600">台が空いたら、上のお客様から順に「入店させる」を押してください。次の呼び出しより先にご案内します。</p>
 
@@ -154,7 +154,7 @@
             @endif
 
             {{-- プレイ中（プレイが終わったら「退店」を押す） --}}
-            <div class="rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+            <div class="rounded-lg bg-emerald-50 p-4 ring-1 ring-emerald-200">
                 <h3 class="text-sm font-bold text-emerald-900">プレイ中</h3>
                 <p class="mt-1 text-xs text-slate-600">プレイが終わったら「退店」を押してください。台が空いて、次のお客様を呼び出せます。</p>
 
@@ -185,7 +185,7 @@
                             @endif
                             {{-- 延長した組（ダーツ。1組1回まで）。追加料金を受け取ったか確認できるように、金額も出す --}}
                             @if ($reservation->extended_at)
-                                <span class="mt-1 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+                                <span class="mt-1 inline-block rounded-lg bg-amber-50 px-2.5 py-0.5 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
                                     {{ $reservation->extended_at->format('H:i') }} 延長済み・追加料金 {{ number_format($reservation->extension_fee) }}円
                                 </span>
                             @endif
@@ -214,9 +214,9 @@
 
             {{-- 順番待ち（1組ごとにカードで出す。上から順に呼び出される） --}}
             <div>
-                <h3 class="mb-2 flex items-baseline justify-between text-sm font-bold text-slate-700">
-                    <span>順番待ち</span>
-                    <span class="text-xs font-normal text-slate-500">上から順に呼び出されます（保留中のお客様が最優先）</span>
+                <h3 class="mb-2 flex items-baseline justify-between gap-3 text-sm font-bold text-slate-700">
+                    <span class="shrink-0 whitespace-nowrap">順番待ち</span>
+                    <span class="text-right text-xs font-normal text-slate-500">上から順に呼び出されます（保留中のお客様が最優先）</span>
                 </h3>
 
                 <ol class="space-y-2">
@@ -227,7 +227,7 @@
                             $playingElsewhere = $lane['playingElsewhere'][$reservation->id] ?? null;
                         @endphp
                         <li @class([
-                            'flex flex-wrap items-center gap-3 rounded-xl p-3 ring-1',
+                            'flex flex-wrap items-center gap-3 rounded-lg p-3 ring-1',
                             // 次に呼び出される組だけ色を変える
                             'bg-indigo-50 ring-2 ring-indigo-400' => $isNext,
                             'bg-white ring-slate-200' => ! $isNext,
@@ -255,15 +255,6 @@
                                     <span class="ml-1 font-bold">グループ</span>
                                 </span>
                                 <span class="block text-sm text-slate-600">{{ $reservation->party_size }}名・{{ $reservation->created_at->format('H:i') }} 受付</span>
-                                {{-- 保留中（呼び出したが、お客様の都合で待ってもらっている組）。順番待ちの最優先 --}}
-                                @if ($reservation->held_at)
-                                    <span class="mt-1 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-sm font-bold text-indigo-900 ring-1 ring-indigo-300">
-                                        {{ $reservation->held_at->format('H:i') }} 保留・最優先
-                                    </span>
-                                    @if ($playingElsewhere)
-                                        <span class="block text-sm font-bold text-slate-700">{{ $playingElsewhere }}をプレイ中（「退店」になったら呼び出せます）</span>
-                                    @endif
-                                @endif
                             </div>
 
                             <p class="shrink-0 text-right text-xs text-slate-600">
@@ -271,19 +262,32 @@
                                 <span class="block text-base font-bold tabular-nums text-slate-900" data-since="{{ $reservation->created_at->getTimestampMs() }}"></span>
                             </p>
 
-                            {{-- 保留したまま帰ってしまったときのために、保留中の組は不在にできる --}}
+                            {{-- 保留中（呼び出したが、お客様の都合で待ってもらっている組）。順番待ちの最優先。
+                                 狭い列でも折り返して読みにくくならないように、行の幅いっぱいの帯にして、言葉ごとに改行させない --}}
                             @if ($reservation->held_at)
-                                <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
-                                    onsubmit="return confirm('{{ $reservation->id }}番（保留中）を不在にします。よろしいですか？');">
-                                    @csrf
-                                    <button type="submit" class="btn btn-danger">不在</button>
-                                </form>
+                                <div class="flex w-full items-center gap-3 rounded-lg bg-indigo-50 px-3 py-2 ring-1 ring-indigo-300">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="flex flex-wrap items-baseline gap-x-3">
+                                            <span class="whitespace-nowrap font-black text-indigo-900">保留中・最優先</span>
+                                            <span class="whitespace-nowrap text-sm text-slate-700">{{ $reservation->held_at->format('H:i') }}に保留</span>
+                                        </p>
+                                        @if ($playingElsewhere)
+                                            <p class="text-sm font-bold text-slate-700">{{ $playingElsewhere }}のプレイ中は、飛ばして次の方を呼び出します</p>
+                                        @endif
+                                    </div>
+                                    {{-- 保留したまま帰ってしまったときのために、保留中の組は不在にできる --}}
+                                    <form method="POST" action="{{ route('staff.absent', $reservation) }}" class="shrink-0"
+                                        onsubmit="return confirm('{{ $reservation->id }}番（保留中）を不在にします。よろしいですか？');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-danger">不在</button>
+                                    </form>
+                                </div>
                             @endif
 
                             @include('staff._members')
                         </li>
                     @empty
-                        <li class="rounded-xl bg-slate-50 p-3 text-sm text-slate-500 ring-1 ring-slate-200">順番待ちのお客様はいません。</li>
+                        <li class="rounded-lg bg-slate-50 p-3 text-sm text-slate-500 ring-1 ring-slate-200">順番待ちのお客様はいません。</li>
                     @endforelse
                 </ol>
             </div>
