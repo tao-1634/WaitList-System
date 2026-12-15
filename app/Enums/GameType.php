@@ -44,11 +44,12 @@ enum GameType: string
     }
 
     /**
-     * 入店のときに受け取る料金（1組あたり・円）。料金を決めていないゲームは null。
+     * 入店のときに受け取る料金（1人あたり・円）。料金を決めていないゲームは null。
+     * 組で受け取る金額は Reservation::entryFeeQuote()（人数 × この金額）。
      */
-    public function entryFeePerGroup(): ?int
+    public function entryFeePerPerson(): ?int
     {
-        $fee = (int) config("ticket.entry_fee_per_group.{$this->value}", 0);
+        $fee = (int) config("ticket.entry_fee_per_person.{$this->value}", 0);
 
         return $fee > 0 ? $fee : null;
     }

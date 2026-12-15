@@ -83,6 +83,17 @@ class Reservation extends Model
     }
 
     /**
+     * 入店のときに受け取る料金（円）＝ 組の人数 × 1人あたりの金額。料金のないゲームなら null。
+     * 入店したあとは、そのときに記録した金額（entry_fee）を見ること。
+     */
+    public function entryFeeQuote(): ?int
+    {
+        $perPerson = $this->game_type->entryFeePerPerson();
+
+        return $perPerson === null ? null : $perPerson * $this->party_size;
+    }
+
+    /**
      * 延長したときの追加料金（円）＝ 組の人数 × 1人あたりの金額。延長できないゲームなら null。
      * 延長したあとは、そのときに記録した金額（extension_fee）を見ること。
      */

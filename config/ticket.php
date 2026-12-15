@@ -29,9 +29,11 @@ return [
         'minigame' => (int) env('TICKET_PLAY_MINUTES_MINIGAME', 30),
     ],
 
-    // 入店のときに受け取る料金。1組あたりの金額（円）。書いたゲームだけ。
-    // 整理券の選択肢・マイページに金額を出し、入店したときに金額を記録する（集計ページに合計が出る）。
-    'entry_fee_per_group' => [
+    // 入店のときに受け取る料金。1人あたりの金額（円）。書いたゲームだけ。0 にすると、そのゲームは料金なし。
+    // 組の人数 × この金額を受け取る。整理券の選択肢・マイページに金額を出し、
+    // 入店したときに組の合計金額を記録する（集計ページに合計が出る）。
+    'entry_fee_per_person' => [
+        'darts' => (int) env('TICKET_ENTRY_FEE_DARTS', 100),
         'minigame' => (int) env('TICKET_ENTRY_FEE_MINIGAME', 100),
     ],
 

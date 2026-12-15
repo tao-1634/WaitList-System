@@ -247,35 +247,59 @@ class HttpTest extends TestCase
         $this->actingAs($other)->get('/dashboard')->assertOk()->assertSee('1ゲーム延長しました（追加料金 200円）');
     }
 
-    public function test_ミニゲームは1組100円で入店のときに記録して集計する(): void
+    public function test_ダーツもミニゲームも1人100円で入店のときに人数分を記録して集計する(): void
     {
         $service = app(ReservationService::class);
         $guest = User::factory()->create();
         $this->actingAs($guest);
 
-        // 整理券の選択肢とマイページに料金が出る（ダーツには出ない）
-        $this->get('/reservations/create')->assertOk()->assertSee('MINIGAME・1回30分・1組100円')->assertSee('DARTS</span>', false);
+        // 整理券の選択肢に1人あたりの料金が出る
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('MINIGAME・1回30分・1人100円')
+            ->assertSee('DARTS・1人100円')
+            ->assertSee('料金は人数分');
         $ticket = $service->create($guest, GameType::Minigame, 3);
-        $this->get('/dashboard')->assertOk()->assertSee('ミニゲーム・3名・料金 1組100円');
+        // マイページには組の合計（人数 × 1人あたり）が出る
+        $this->get('/dashboard')->assertOk()->assertSee('ミニゲーム・3名・料金 300円（1人100円）');
 
-        // 入店照合で、受け取る金額が出る。人数に関係なく1組100円
+        // 入店照合で、受け取る金額（人数分）が出る
         $service->callNext(GameType::Minigame);
         $this->actingAs(User::factory()->staff()->create());
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])->assertOk()
             ->assertJson(['result' => 'entered'])
-            ->assertJsonPath('detail', "{$ticket->id}番・ミニゲーム・3名。料金 100円を受け取ってください");
-        $this->assertSame(100, $ticket->fresh()->entry_fee);
-        $this->get('/staff')->assertOk()->assertSee('料金 100円');
+            ->assertJsonPath('detail', "{$ticket->id}番・ミニゲーム・3名。料金 300円を受け取ってください");
+        $this->assertSame(300, $ticket->fresh()->entry_fee);
+        $this->get('/staff')->assertOk()->assertSee('料金 300円');
 
-        // ダーツは料金を記録しない
-        $darts = $service->create($other = User::factory()->create(), GameType::Darts, 1);
+        // ダーツも1人100円
+        $darts = $service->create($other = User::factory()->create(), GameType::Darts, 2);
         $service->callNext(GameType::Darts);
         $service->checkIn($other->qr_token);
-        $this->assertNull($darts->fresh()->entry_fee);
+        $this->assertSame(200, $darts->fresh()->entry_fee);
 
-        $row = app(VisitSummary::class)->rows()->firstWhere('game', GameType::Minigame);
-        $this->assertSame(100, $row['entry_fees']);
-        $this->get('/staff/summary')->assertOk()->assertSee('料金');
+        // 入店のあとで設定を変えても、記録した金額は変わらない
+        config(['ticket.entry_fee_per_person.minigame' => 500]);
+        $this->actingAs($guest)->get('/dashboard')->assertOk()->assertSee('料金 300円（1人100円）');
+
+        $this->assertSame(300, app(VisitSummary::class)->rows()->firstWhere('game', GameType::Minigame)['entry_fees']);
+        $this->assertSame(200, app(VisitSummary::class)->rows()->firstWhere('game', GameType::Darts)['entry_fees']);
+        $this->actingAs(User::factory()->staff()->create())->get('/staff/summary')->assertOk()->assertSee('料金');
+    }
+
+    public function test_料金を0にしたゲームは料金を出さず記録もしない(): void
+    {
+        config(['ticket.entry_fee_per_person.darts' => 0]);
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $this->actingAs($guest);
+
+        $this->get('/reservations/create')->assertOk()->assertSee('DARTS</span>', false);
+        $ticket = $service->create($guest, GameType::Darts, 2);
+        $this->get('/dashboard')->assertOk()->assertSee('ダーツ・2名</span>', false);
+
+        $service->callNext(GameType::Darts);
+        $service->checkIn($guest->qr_token);
+        $this->assertNull($ticket->fresh()->entry_fee);
     }
 
     public function test_ミニゲームは延長できない(): void

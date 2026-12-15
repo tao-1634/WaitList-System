@@ -48,7 +48,7 @@ class QueueController extends Controller
     {
         return $this->run(function () use ($reservation) {
             $entered = $this->reservations->enter($reservation);
-            $fee = $entered->entry_fee !== null ? "料金 {$entered->entry_fee}円を受け取ってください。" : '';
+            $fee = $entered->entry_fee !== null ? "料金 {$entered->entry_fee}円（{$entered->party_size}名分）を受け取ってください。" : '';
 
             return "{$entered->id}番を入店にしました。{$fee}";
         });

@@ -741,8 +741,9 @@ class ReservationService
         if ($playing + $ahead < $reservation->game_type->tables()) {
             $reservation->applyStatus(ReservationStatus::Entering);
             $reservation->checked_in_at = now();
-            // 料金のあるゲーム（ミニゲーム）は、入店したときの金額を記録する
-            $reservation->entry_fee = $reservation->game_type->entryFeePerGroup();
+            // 料金のあるゲームは、入店したときの金額（人数 × 1人あたり）を記録する。
+            // あとで料金の設定を変えても、過去の記録が変わらないように、金額そのものを残す
+            $reservation->entry_fee = $reservation->entryFeeQuote();
         } elseif ($reservation->status === ReservationStatus::Calling) {
             $reservation->applyStatus(ReservationStatus::Arrived);
             $reservation->arrived_at = now();
