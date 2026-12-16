@@ -8,3 +8,4 @@ import './staff-scan';
 import './staff-score';
 import './staff-dart-pad';
 import './ranking-screen';
+import './calls-screen';

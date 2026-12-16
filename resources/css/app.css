@@ -11,6 +11,8 @@
 @import './staff.css' layer(components);
 /* プロジェクターに映すランキングの画面 */
 @import './ranking-screen.css' layer(components);
+/* 店の外に置く、呼び出し中の番号の画面 */
+@import './calls-screen.css' layer(components);
 /* 文字の大きさの調整。上のCSSより後に読み込んで、上書きする */
 @import './type-scale.css' layer(components);
 /* 角の丸みを 8px にそろえる */

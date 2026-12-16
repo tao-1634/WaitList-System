@@ -1,0 +1,16 @@
+{
+  "id": "/calls",
+  "name": "呼び出し中の番号",
+  "short_name": "呼び出し番号",
+  "start_url": "/calls",
+  "scope": "/calls",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#1c2233",
+  "theme_color": "#1c2233",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
