@@ -52,6 +52,7 @@
 
 .cs-title {
   margin: calc(var(--u) * 0.4) 0 0;
+  white-space: nowrap; /* 縦向きで「番号」の途中で折り返さない（右のボタンのほうを縦に積む） */
   font-size: calc(var(--u) * 6);
   font-weight: 800;
   line-height: 1.15;
@@ -59,6 +60,7 @@
 
 .cs-header-side {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: flex-end;
   gap: calc(var(--u) * 1.2);
@@ -240,7 +242,45 @@
   text-align: center;
 }
 
-/* 全画面にするボタン（見出しの右。全画面にしたら消える） */
+/* 見出しの右のボタン（音をオン・全画面） */
+.cs-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 1.2);
+}
+
+/* 音をオンにするボタン。押すまで目立たせる（黄色）。オンになったら「音：オン」の表示に変わる */
+.cs-sound {
+  padding: 0.6em 1.2em;
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: #ffd60a;
+  color: #1c2233;
+  font: inherit;
+  font-size: calc(var(--u) * 2);
+  font-weight: 800;
+  cursor: pointer;
+  animation: cs-attention 1.6s ease-in-out infinite;
+}
+
+.cs-sound[data-on] {
+  background: var(--surface, #303b58);
+  color: var(--success-text, #7ce08f);
+  animation: none;
+  pointer-events: none;
+}
+
+@keyframes cs-attention {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 10, 0.6); }
+  50% { box-shadow: 0 0 0 calc(var(--u) * 0.8) rgba(255, 214, 10, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-sound { animation: none; }
+}
+
+/* 全画面にするボタン（全画面にしたら消える） */
 .cs-fullscreen {
   padding: 0.6em 1.2em;
   border: 0;

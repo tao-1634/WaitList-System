@@ -3,7 +3,8 @@
     店の外に置くiPadに映す、「いま呼び出し中の番号」だけの画面（CallScreenController::show）。
     - ログインなしで開ける閲覧専用の画面。リンク・ボタン・入力欄は置かない（全画面ボタンだけ）
       出すのはゲームの種類と整理券の番号だけ（ニックネームなどは出さない）
-    - 開いておくだけで、{{ $interval }}秒おきに新しい番号に変わる（resources/js/calls-screen.js）。新しく呼んだ番号はしばらく光る
+    - 開いておくだけで、{{ $interval }}秒おきに新しい番号に変わる（resources/js/calls-screen.js）。新しく呼んだ番号はしばらく光り、音を鳴らす
+      （音は「タップして音をオン」を押したあとだけ。ブラウザの決まりで、1回は画面を触らないと音を出せない）
     - 文字の大きさは画面の大きさに合わせて変わり、iPadの縦でも横でも1画面に収まる（resources/css/calls-screen.css）
     - ホーム画面に追加すると、アドレスバーなしで開ける（public/calls.webmanifest）
 --}}
@@ -35,7 +36,11 @@
                 <h1 class="cs-title">お呼び出し中の番号</h1>
             </div>
             <div class="cs-header-side">
-                <button type="button" id="cs-fullscreen" class="cs-fullscreen" hidden>全画面にする</button>
+                <div class="cs-buttons">
+                    {{-- iPad の Safari は、画面を1回タップしないと音を出せない（自動再生の制限）。当日はまずこれを押す --}}
+                    <button type="button" id="cs-sound" class="cs-sound">🔔 タップして音をオン</button>
+                    <button type="button" id="cs-fullscreen" class="cs-fullscreen" hidden>全画面にする</button>
+                </div>
                 <p class="cs-updated">更新 <span id="cs-updated">{{ $data['updated_at'] }}</span></p>
             </div>
         </header>

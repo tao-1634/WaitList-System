@@ -26,9 +26,10 @@ Route::get('/', function () {
 // ---- 誰でも（ログインなし） ----
 // 店の外に置くiPadに映す、呼び出し中の番号だけの画面（閲覧専用）。
 // 外の端末にスタッフの権限を残さないために、あえてログインなしで開けるようにしている（CallScreenController 参照）。
-// 出すのはゲームの種類と整理券の番号だけ。データは数秒おきに取りに来るので、1分60回までにしておく。
+// 出すのはゲームの種類と整理券の番号だけ。
+// データは3秒おき（1台で1分20回）に取りに来る。学校のWi-Fiでは何台も同じIPに見えるので、1分240回（12台ぶん）までにしておく。
 Route::get('/calls', [CallScreenController::class, 'show'])->name('calls.screen');
-Route::get('/calls/data', [CallScreenController::class, 'data'])->middleware('throttle:60,1')->name('calls.data');
+Route::get('/calls/data', [CallScreenController::class, 'data'])->middleware('throttle:240,1')->name('calls.data');
 
 // ---- 未ログインの人だけ ----
 Route::middleware('guest')->group(function () {

@@ -25,8 +25,8 @@ use Illuminate\View\View;
  */
 class CallScreenController extends Controller
 {
-    /** 画面を更新する間隔（秒） */
-    public const REFRESH_SECONDS = 10;
+    /** 画面を更新する間隔（秒）。呼んだらすぐ外の画面に出るように短くしている（1回の中身は小さい） */
+    public const REFRESH_SECONDS = 3;
 
     public function show(): View
     {
@@ -81,7 +81,7 @@ class CallScreenController extends Controller
 
         return [
             'groups' => array_values($groups),
-            'updated_at' => now()->format('H:i'),
+            'updated_at' => now()->format('H:i:s'),
         ];
     }
 }

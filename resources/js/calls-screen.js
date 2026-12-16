@@ -1,7 +1,9 @@
 // 店の外のiPadに映す、呼び出し中の番号だけの画面（/calls）。
 //
 //   - data-interval 秒おきに、いま呼び出し中の番号（JSON）を取りに行って、ゲームごとの番号を作り直す
-//   - 前の表示になかった番号（新しく呼んだ番号）を、しばらく光らせる
+//   - 前の表示になかった番号（新しく呼んだ番号）を、しばらく光らせて、「ピンポーン」と鳴らす
+//   - 音は「タップして音をオン」を押してから。iPad の Safari などは、画面を1回触らないと音を出せない（自動再生の制限）
+//     音はファイルを使わず、Web Audio API でその場で作る
 //   - つながらないときは、前の番号を出したまま、下にお知らせを出す
 //   - 画面が暗くならないようにする（Wake Lock）。全画面にできる端末では「全画面にする」ボタンを出す
 //
@@ -16,7 +18,7 @@ const HIGHLIGHT_MS = 60_000;
 if (root) {
     const updated = document.getElementById('cs-updated');
     const error = document.getElementById('cs-error');
-    const interval = Math.max(5, Number(root.dataset.interval) || 10) * 1000;
+    const interval = Math.max(2, Number(root.dataset.interval) || 3) * 1000;
 
     /** 番号ごとの、光らせ終わる時刻（最初に表示した番号は光らせない） */
     const highlightUntil = new Map();
@@ -26,6 +28,7 @@ if (root) {
     function render(data) {
         const now = Date.now();
         const current = new Set();
+        let added = 0;
 
         for (const group of data.groups) {
             for (const lane of group.lanes) {
@@ -39,7 +42,10 @@ if (root) {
                 const items = lane.numbers.map((value) => {
                     const number = String(value);
                     current.add(number);
-                    if (!previous.has(number)) highlightUntil.set(number, now + HIGHLIGHT_MS);
+                    if (!previous.has(number)) {
+                        highlightUntil.set(number, now + HIGHLIGHT_MS);
+                        added++;
+                    }
 
                     const item = document.createElement('li');
                     item.className = 'cs-number';
@@ -62,6 +68,7 @@ if (root) {
         }
         previous = current;
         updated.textContent = data.updated_at;
+        if (added > 0) sound.chime();
     }
 
     function showError(message) {
@@ -86,6 +93,9 @@ if (root) {
         }
     }
 
+    // ---- 音（新しい番号が出たときの「ピンポーン」） ----
+    const sound = setupSound(document.getElementById('cs-sound'));
+
     // 画面を開いたまま、ずっと更新し続ける。裏にあるあいだは止め、戻ったらすぐ更新する
     let timer = setInterval(refresh, interval);
     document.addEventListener('visibilitychange', () => {
@@ -94,6 +104,7 @@ if (root) {
             refresh();
             timer = setInterval(refresh, interval);
             requestWakeLock();
+            sound.resume();
         }
     });
 
@@ -130,4 +141,75 @@ if (root) {
         document.addEventListener('webkitfullscreenchange', update);
         update();
     }
+}
+
+/**
+ * 呼び出しの音。ボタンを押すと音が出せるようになり（確かめのために1回鳴らす）、ボタンは「音：オン」の表示に変わる。
+ * iPad がスリープした・ほかの音に割り込まれたなどで音が止まったら、ボタンをもう一度出す（押すと戻る）。
+ */
+function setupSound(button) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!button || !AudioContextClass) {
+        button?.remove();
+        return { chime() {}, resume() {} };
+    }
+
+    let context = null;
+
+    function render() {
+        const on = context?.state === 'running';
+        button.toggleAttribute('data-on', on);
+        button.setAttribute('aria-pressed', String(on));
+        button.textContent = on ? '🔔 音：オン' : context ? '🔕 音が止まりました（タップでオン）' : '🔔 タップして音をオン';
+    }
+
+    /** 1つの音（ふわっと始まって、だんだん消える） */
+    function tone(frequency, start, length) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.9, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(start);
+        oscillator.stop(start + length + 0.05);
+    }
+
+    function chime() {
+        if (context?.state !== 'running') return;
+        const t = context.currentTime + 0.05;
+        // 「ピン・ポーン」を2回（外はにぎやかなので、1回だと聞き逃しやすい）
+        for (const offset of [0, 1.4]) {
+            tone(880, t + offset, 0.5);
+            tone(698.5, t + offset + 0.45, 0.9);
+        }
+    }
+
+    async function resume() {
+        if (!context || context.state === 'running') return;
+        try {
+            await context.resume();
+        } catch {
+            // 画面に触れていないときは断られる。ボタンが出たままになるので、押してもらう
+        }
+        render();
+    }
+
+    button.addEventListener('click', async () => {
+        if (!context) {
+            // iPhone・iPad で、消音（マナー）モードのときも鳴るようにする（Safari 16.4 以降）
+            if (navigator.audioSession) navigator.audioSession.type = 'playback';
+            context = new AudioContextClass();
+            context.addEventListener('statechange', render);
+        }
+        await resume();
+        chime();
+    });
+    // どこかをタップしたときも、止まっていた音を戻す
+    document.addEventListener('pointerdown', resume);
+    render();
+
+    return { chime, resume };
 }

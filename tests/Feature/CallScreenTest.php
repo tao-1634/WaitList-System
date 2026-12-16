@@ -78,7 +78,9 @@ class CallScreenTest extends TestCase
             ->assertDontSee('data-number="'.$waiting->id.'"', false)
             ->assertSee(route('calls.data'))
             ->assertSee('calls.webmanifest')
-            ->assertSee('noindex', false);
+            ->assertSee('noindex', false)
+            ->assertSee('id="cs-sound"', false)
+            ->assertSee('data-interval="3"', false);
     }
 
     public function test_番号とゲームの種類のほかは出さずスタッフの画面へのリンクも置かない(): void
@@ -154,9 +156,10 @@ class CallScreenTest extends TestCase
             ->assertSee(route('calls.screen'));
     }
 
-    public function test_データは1分に60回まで(): void
+    public function test_データは1分に240回まで(): void
     {
-        for ($i = 0; $i < 60; $i++) {
+        // 3秒おきの更新（1台で1分20回）なら、同じIPから12台まで並べられる
+        for ($i = 0; $i < 240; $i++) {
             $this->getJson('/calls/data')->assertOk();
         }
         $this->getJson('/calls/data')->assertStatus(429);
