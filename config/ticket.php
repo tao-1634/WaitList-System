@@ -76,6 +76,22 @@ return [
     'require_companions' => (bool) env('TICKET_REQUIRE_COMPANIONS', true),
 
     // 呼び出してからこの分数を過ぎても来店がなければ、不在（absence）にする
+    // ダーツのランキングを日ごとに集計する（12/18と12/19で別々のランキング・別々の景品。日本時間の0:00で切り替わる）。
+    // マイページ・ランキング・プロジェクター画面・集計ページは「今日」の記録だけで順位を付ける（記録そのものは消えない）。
+    // false にすると、前の動き（全部の記録をまとめた1つのランキング）に戻る。
+    'ranking_daily' => (bool) env('TICKET_RANKING_DAILY', true),
+
+    // ダーツのランキングの景品。マイページの順位カードに「○時で締め切り・○位までに景品・○時〜○時に受け取りに来てね」を出す。
+    // 時刻は毎日（学園祭の各日）同じ時刻・日本時間（config/app.php の timezone）。書式は 'H:i'。
+    // 締め切りは案内だけ（締め切ったあとも、スタッフはスコアを記録できる）。
+    // 景品をやめるときは TICKET_PRIZE_RANKS=0 にすると、案内を出さない。
+    'ranking_prize' => [
+        'ranks' => (int) env('TICKET_PRIZE_RANKS', 3),
+        'close_at' => (string) env('TICKET_RANKING_CLOSE_AT', '15:30'),
+        'pickup_start' => (string) env('TICKET_PRIZE_PICKUP_START', '15:30'),
+        'pickup_end' => (string) env('TICKET_PRIZE_PICKUP_END', '16:00'),
+    ],
+
     'call_timeout_minutes' => 30,
 
     'reception' => [

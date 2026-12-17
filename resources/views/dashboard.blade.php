@@ -274,6 +274,51 @@
                     <p class="eyebrow">YOUR RANK</p>
                     <h2 id="my-rank-title">ダーツの順位</h2>
                 </div>
+                @if (config('ticket.ranking_daily', true))
+                    <p class="mb-4 text-xs text-slate-500">ランキングは日ごと。今日（{{ now()->format('n/j') }}）の記録だけで順位を付けています。</p>
+                @endif
+
+                {{--
+                    ---- ランキングの景品の案内（RankingPrize） ----
+                    締め切り前は「○時で締め切り・○位までに景品」、締め切ったら受け取り時間を出す。
+                    景品の対象（○位以内）の人には、目立つ枠で出す。
+                --}}
+                @if ($prize)
+                    @php
+                        $prizeRanks = $prize['ranks'] > 1 ? "1〜{$prize['ranks']}位" : '1位';
+                        $pickupTime = "{$prize['pickup_start']}〜{$prize['pickup_end']}";
+                    @endphp
+                    @if ($prize['phase'] === \App\Services\RankingPrize::ENDED)
+                        <p class="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
+                            本日のランキングの景品の受け取りは、{{ $prize['pickup_end'] }}で終了しました。
+                        </p>
+                    @elseif ($prize['winner'])
+                        <div class="mb-4 rounded-lg bg-amber-50 p-4 text-amber-900 ring-2 ring-amber-200" data-prize="winner">
+                            @if ($prize['phase'] === \App\Services\RankingPrize::BEFORE_CLOSE)
+                                <p class="text-base font-black">🏆 いま景品圏内！</p>
+                                <p class="mt-1 text-sm">
+                                    {{ $prize['close_at'] }}の締め切りで{{ $prizeRanks }}に入っていれば景品がもらえるよ。
+                                    <strong class="tabular-nums">{{ $pickupTime }}</strong>にお店へ受け取りに来てね。
+                                </p>
+                            @else
+                                <p class="text-lg font-black">🎉 景品の対象です！</p>
+                                <p class="mt-1 text-sm">
+                                    <strong class="text-base tabular-nums">{{ $pickupTime }}</strong>にお店へ景品を受け取りに来てね。
+                                    受け取るときに、このマイページをスタッフに見せてね。
+                                </p>
+                            @endif
+                        </div>
+                    @elseif ($prize['phase'] === \App\Services\RankingPrize::BEFORE_CLOSE)
+                        <p class="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200" data-prize="info">
+                            🎁 ランキングは本日<strong class="tabular-nums">{{ $prize['close_at'] }}</strong>で締め切り。{{ $prizeRanks }}の人には景品があるよ！
+                            入った人は<strong class="tabular-nums">{{ $pickupTime }}</strong>にお店へ受け取りに来てね。
+                        </p>
+                    @else
+                        <p class="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200" data-prize="info">
+                            本日のランキングは{{ $prize['close_at'] }}で締め切りました。{{ $prizeRanks }}の人は、<strong class="tabular-nums">{{ $pickupTime }}</strong>にお店へ景品を受け取りに来てね。
+                        </p>
+                    @endif
+                @endif
 
                 @if ($standing)
                     @php
@@ -285,7 +330,7 @@
                         <strong class="tabular-nums">{{ $standing['entry']['rank'] }}<span class="ml-1 text-base tracking-normal">位</span></strong>
                         <span class="ticket-game">参加 {{ $standing['total'] }}人中</span>
                         <span class="ticket-game">
-                            自己ベスト PPD <span class="text-base font-black tabular-nums text-slate-900">{{ number_format($myBest->ppd, 2) }}</span>
+                            {{ config('ticket.ranking_daily', true) ? '今日のベスト' : '自己ベスト' }} PPD <span class="text-base font-black tabular-nums text-slate-900">{{ number_format($myBest->ppd, 2) }}</span>
                         </span>
                         <span class="ticket-game">
                             {{ $myBest->game->label() }}・{{ $myBest->points_scored }}点 ÷ {{ $myBest->darts_thrown }}本・プレイ{{ $standing['entry']['plays'] }}回
@@ -302,7 +347,7 @@
                     @endif
                 @else
                     <p class="ticket-status-message">
-                        まだ記録がありません。ダーツをプレイしたあと、スタッフに会員証QRを見せると記録されて、ここに順位が出ます。
+                        {{ config('ticket.ranking_daily', true) ? '今日はまだ記録がありません。' : 'まだ記録がありません。' }}ダーツをプレイしたあと、スタッフに会員証QRを見せると記録されて、ここに順位が出ます。
                     </p>
                 @endif
 
@@ -320,7 +365,7 @@
                                     <span class="block tabular-nums">{{ $score->points_scored }}点 ÷ {{ $score->darts_thrown }}本・{{ $score->finished() ? '上がり' : "残り{$score->remaining_points}点" }}</span>
                                 </span>
                                 <span class="shrink-0 text-right">
-                                    @if ($isBest)<span class="block text-[10px] font-bold text-amber-700">自己ベスト</span>@endif
+                                    @if ($isBest)<span class="block text-[10px] font-bold text-amber-700">{{ config('ticket.ranking_daily', true) ? '今日のベスト' : '自己ベスト' }}</span>@endif
                                     <span class="text-xs text-slate-500">PPD</span>
                                     <span class="text-lg font-black tabular-nums">{{ number_format($score->ppd, 2) }}</span>
                                 </span>

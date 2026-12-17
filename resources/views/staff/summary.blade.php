@@ -12,9 +12,9 @@
         <section class="card">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-lg font-bold">ダーツ ランキング（上位10人）</h2>
+                    <h2 class="text-lg font-bold">ダーツ ランキング（{{ $rankingDay ? $rankingDay->format('n/j').'・' : '' }}上位10人）</h2>
                     <p class="mt-1 text-xs text-slate-500">
-                        {{ \App\Enums\DartsGame::rankingNote() }}、1人につき自己ベストのPPDで順位を決めます。参加 {{ $ranking->count() }}人・記録 {{ $scoreCount }}件。
+                        {{ \App\Enums\DartsGame::rankingNote() }}、1人につき自己ベストのPPDで順位を決めます。@if ($rankingDay)日ごとの集計で、今日の記録だけで順位を付けています（ほかの日は「全員のランキングを見る」で切り替え）。@endif 参加 {{ $ranking->count() }}人・記録 {{ $scoreCount }}件。
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">

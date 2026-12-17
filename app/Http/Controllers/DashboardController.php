@@ -7,6 +7,7 @@ use App\Enums\ReservationStatus;
 use App\Models\DartScore;
 use App\Models\Reservation;
 use App\Services\MemberQr;
+use App\Services\RankingPrize;
 use App\Services\RankingService;
 use App\Services\ReceptionHours;
 use App\Services\ReservationService;
@@ -31,6 +32,7 @@ class DashboardController extends Controller
         MemberQr $qr,
         TicketWatch $watch,
         RankingService $ranking,
+        RankingPrize $prize,
     ): View {
         $reservations->expireOverdueCalls();
 
@@ -61,6 +63,9 @@ class DashboardController extends Controller
         // まだ整理券を受け取れるゲーム（関わっている整理券がない枠のゲーム）
         $availableGames = GameType::availableFor($tickets->map(fn (Reservation $r) => $r->game_type)->all());
 
+        // ダーツの自分の順位（まだ記録がなければ null）
+        $standing = $ranking->standingOf($user);
+
         return view('dashboard', [
             'user' => $user,
             'entries' => $entries,
@@ -74,8 +79,9 @@ class DashboardController extends Controller
             'membersKey' => $watch->membersKey($tickets),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
-            // ダーツの自分の順位（まだ記録がなければ null）
-            'standing' => $ranking->standingOf($user),
+            'standing' => $standing,
+            // ランキングの景品の案内（締め切り・受け取り時間、自分が景品の対象か）。景品なしの設定なら null
+            'prize' => $prize->notice($standing['entry']['rank'] ?? null),
             // ダーツを出店しているときは、記録がなくても「順位」のカードを出す（記録のしかたを案内する）
             'showRanking' => in_array(GameType::Darts, GameType::enabled(), true),
             // ダーツの記録を、プレイした順（1回目、2回目…）に。スタッフが記録を消したときは、残っている記録で数え直す

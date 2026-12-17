@@ -26,7 +26,7 @@
             <header class="rs-header">
                 <p class="rs-eyebrow">DARTS RANKING</p>
                 <h1 id="rs-title" class="rs-title">ダーツ ランキング</h1>
-                <p class="rs-note">PPD（1投あたりの点数）の自己ベスト順・{{ \App\Enums\DartsGame::rankingNote() }}</p>
+                <p class="rs-note">PPD（1投あたりの点数）の自己ベスト順・{{ \App\Enums\DartsGame::rankingNote() }}{{ config('ticket.ranking_daily', true) ? '・今日の記録' : '' }}</p>
             </header>
 
             {{-- 最初の表示はサーバーで作る。そのあとは ranking-screen.js が同じ形で作り直す --}}

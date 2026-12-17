@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DartScore;
 use App\Services\MemberQr;
 use App\Services\RankingService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -23,10 +24,13 @@ class RankingController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:50'],
+            // 日ごとに集計するときの、見る日（例：2026-12-18）。無ければ今日
+            'day' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $query = trim((string) ($validated['q'] ?? ''));
+        $day = $ranking->day(isset($validated['day']) ? CarbonImmutable::parse($validated['day'], config('app.timezone')) : null);
 
-        $all = $ranking->all();
+        $all = $ranking->all($day);
 
         // 絞り込み。大文字・小文字、全角・半角のちがいは区別しない（例：「ＡＢＣ」でも「abc」が見つかる）
         $needle = $this->normalize($query);
@@ -37,8 +41,13 @@ class RankingController extends Controller
         return view('staff.ranking', [
             'entries' => $entries,
             'total' => $all->count(),
-            'scoreCount' => DartScore::count(),
+            // その日の記録の件数（日ごとにしない設定なら全部）
+            'scoreCount' => $day ? $all->sum('plays') : DartScore::count(),
             'query' => $query,
+            'day' => $day,
+            // 日を切り替えるボタン（記録がある日と今日）
+            'days' => $day ? collect($ranking->recordedDays())->push($ranking->day())
+                ->unique(fn (CarbonImmutable $d) => $d->format('Y-m-d'))->sortBy(fn (CarbonImmutable $d) => $d->timestamp)->values() : collect(),
         ]);
     }
 

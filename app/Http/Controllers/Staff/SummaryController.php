@@ -7,6 +7,8 @@ use App\Models\DartScore;
 use App\Services\RankingService;
 use App\Services\VisitSummary;
 use App\Support\Csv;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -17,16 +19,24 @@ class SummaryController extends Controller
 {
     public function index(RankingService $ranking, VisitSummary $visits): View
     {
+        // ランキングは今日のぶん（日ごとに集計するとき。ほかの日は「ランキング」のページで見る）
+        $all = $ranking->all();
+
         return view('staff.summary', [
-            'ranking' => $ranking->all(),
+            'ranking' => $all,
+            'rankingDay' => $ranking->day(),
             'visits' => $visits->rows(),
-            'scoreCount' => DartScore::count(),
+            'scoreCount' => $ranking->isDaily() ? $all->sum('plays') : DartScore::count(),
         ]);
     }
 
-    public function rankingCsv(RankingService $ranking): StreamedResponse
+    public function rankingCsv(Request $request, RankingService $ranking): StreamedResponse
     {
-        $rows = $ranking->all()->map(fn (array $entry) => [
+        // 日ごとに集計するときの、どの日のランキングか（例：?day=2026-12-18）。無ければ今日
+        $validated = $request->validate(['day' => ['nullable', 'date_format:Y-m-d']]);
+        $day = $ranking->day(isset($validated['day']) ? CarbonImmutable::parse($validated['day'], config('app.timezone')) : null);
+
+        $rows = $ranking->all($day)->map(fn (array $entry) => [
             $entry['rank'],
             $entry['user']->nickname,
             number_format($entry['best']->ppd, 2, '.', ''),
@@ -39,7 +49,7 @@ class SummaryController extends Controller
         ]);
 
         return Csv::download(
-            'darts-ranking-'.now()->format('Ymd-His').'.csv',
+            'darts-ranking-'.($day ? $day->format('Ymd').'-' : '').now()->format('Ymd-His').'.csv',
             ['順位', 'ニックネーム', 'PPD', '1ラウンド平均', 'ゲーム', '獲得点数', '投げた本数', 'プレイ回数', '記録日時'],
             $rows,
         );

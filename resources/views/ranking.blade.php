@@ -20,7 +20,7 @@
 
         <div class="dashboard-heading">
             <h1 id="ranking-title">ダーツ ランキング</h1>
-            <p>PPD（1投あたりの点数）＝ 獲得した合計点数 ÷ 投げた本数。{{ \App\Enums\DartsGame::rankingNote() }}、自己ベストの高い順です。</p>
+            <p>PPD（1投あたりの点数）＝ 獲得した合計点数 ÷ 投げた本数。{{ \App\Enums\DartsGame::rankingNote() }}、自己ベストの高い順です。@if (config('ticket.ranking_daily', true))<br>ランキングは日ごと。今日の記録だけで順位を付けています。@endif</p>
         </div>
 
         @include('partials.guest-nav')
