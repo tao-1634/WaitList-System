@@ -97,6 +97,15 @@ export function drawBoard(svg, { colors }) {
             svg.append(el('path', { d: sector(r1, r2, a1, a2), fill, stroke: colors.wire, 'stroke-width': 1, 'data-hit': `${mult}-${num}` }));
         }
 
+        // ダブル・トリプルの輪の中に「D20」「T20」と書く（どこが2倍・3倍か、入力するスタッフがひと目で分かるように）。
+        // 文字は押しても反応しない（pointer-events: none）ので、下の輪をタップしたことになる
+        for (const [r, prefix] of [
+            [(RADIUS.tripleIn + RADIUS.tripleOut) / 2, 'T'],
+            [(RADIUS.doubleIn + RADIUS.doubleOut) / 2, 'D'],
+        ]) {
+            svg.append(ringLabel(point(r, i * 18), `${prefix}${num}`, colors));
+        }
+
         const [tx, ty] = point((RADIUS.doubleOut + RADIUS.rim) / 2, i * 18);
         const text = el('text', {
             x: tx,
@@ -114,4 +123,26 @@ export function drawBoard(svg, { colors }) {
 
     svg.append(el('circle', { cx: 0, cy: 0, r: RADIUS.outerBull, fill: colors.ringB, stroke: colors.wire, 'stroke-width': 1, 'data-hit': '1-25' }));
     svg.append(el('circle', { cx: 0, cy: 0, r: RADIUS.bull, fill: colors.ringA, stroke: colors.wire, 'stroke-width': 1, 'data-hit': '1-50' }));
+    svg.append(ringLabel([0, -(RADIUS.bull + RADIUS.outerBull) / 2], '25', colors, 9));
+    svg.append(ringLabel([0, 0], 'BULL', colors, 9));
+}
+
+/** 輪の中に書く小さな文字（白い字に黒いふち。赤・青どちらの輪の上でも読めるように） */
+function ringLabel([x, y], textContent, colors, size = 11) {
+    const text = el('text', {
+        x,
+        y,
+        fill: colors.ringLabel ?? '#ffffff',
+        stroke: colors.ringLabelStroke ?? '#11151f',
+        'stroke-width': 2.4,
+        'paint-order': 'stroke',
+        'stroke-linejoin': 'round',
+        'font-size': size,
+        'font-weight': 900,
+        'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+        'pointer-events': 'none',
+    });
+    text.textContent = textContent;
+    return text;
 }

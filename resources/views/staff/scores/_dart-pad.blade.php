@@ -53,6 +53,11 @@
             ダブル・トリプルの輪は、指で押しやすいように本物より太くしてある。
             touch-manipulation … 素早く2回押しても、画面が拡大されないようにする
         --}}
+        {{-- 盤の輪の見方。盤の中にも「T20」「D20」と書いてある --}}
+        <p class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold text-slate-700">
+            <span><span class="rounded bg-[#11151f] px-1.5 py-0.5 text-[#ffffff] ring-1 ring-[#6b7280]">T20</span> 内側の輪＝<strong class="text-slate-900">3倍（トリプル）</strong></span>
+            <span><span class="rounded bg-[#11151f] px-1.5 py-0.5 text-[#ffffff] ring-1 ring-[#6b7280]">D20</span> 外側の輪＝<strong class="text-slate-900">2倍（ダブル）</strong></span>
+        </p>
         <p data-pad="last" aria-live="polite" class="text-center text-sm font-bold text-slate-700">刺さったところをタップ</p>
         <svg data-pad="board" role="img" aria-label="ダーツ盤。刺さったところをタップすると、その点数が入ります"
             class="mx-auto block aspect-square w-full max-w-[26rem] cursor-pointer touch-manipulation select-none"></svg>
