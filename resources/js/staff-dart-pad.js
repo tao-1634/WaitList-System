@@ -1,7 +1,7 @@
 // スコア入力の画面の「ダーツ盤をタップして計算」。
 // 自動で点数を計算できない台のときに、スタッフが目で見て、刺さったところを画面の盤でタップしていくと、
-// 残りの点数と投げた本数を計算して、フォームの「投げた本数」「残りの点数」に自動で入れる。
-// サーバーに送る内容は今までと同じ（本数と残りだけ）。計算のルールは dart-count.js、盤の形は dart-board.js。
+// 残りの点数とラウンド数を計算して、フォームの「ラウンド数」「残りの点数」に自動で入れる。
+// サーバーに送るのはラウンド数と残りだけ（本数はサーバーで ラウンド数 × 3 にする）。計算のルールは dart-count.js、盤の形は dart-board.js。
 
 import { drawBoard, hitAt } from './dart-board.js';
 import { MISS, compute, isValidThrow, label } from './dart-count.js';
@@ -10,7 +10,7 @@ const root = document.getElementById('dart-pad');
 
 if (root) {
     const form = root.closest('form');
-    const dartsInput = form.querySelector('#darts_thrown');
+    const roundsInput = form.querySelector('#rounds');
     const remainingInput = form.querySelector('#remaining_points');
     const gameRadios = form.querySelectorAll('input[name="game"]');
 
@@ -117,10 +117,11 @@ if (root) {
         resetButton.disabled = throws.length === 0;
 
         if (syncFields && throws.length) {
-            dartsInput.value = result.darts;
+            // 途中のラウンド（1〜2投だけ）や、途中で上がったラウンドも1ラウンドと数える（ダーツマシンの表示と同じ）
+            roundsInput.value = result.rounds.length;
             remainingInput.value = result.remaining;
             // 入れ直したことが目で分かるように、一瞬だけ枠を光らせる
-            for (const input of [dartsInput, remainingInput]) {
+            for (const input of [roundsInput, remainingInput]) {
                 input.classList.add('ring-2', 'ring-amber-400');
                 setTimeout(() => input.classList.remove('ring-2', 'ring-amber-400'), 400);
             }
@@ -187,7 +188,7 @@ if (root) {
         throws.pop();
         render({ syncFields: true });
         if (!throws.length) {
-            dartsInput.value = '';
+            roundsInput.value = '';
             remainingInput.value = '';
         }
     });
@@ -195,7 +196,7 @@ if (root) {
     resetButton.addEventListener('click', () => {
         if (!confirm('入れた投げを全部消して、最初からやり直します。よろしいですか？')) return;
         throws = [];
-        dartsInput.value = '';
+        roundsInput.value = '';
         remainingInput.value = '';
         render({ syncFields: false });
     });
@@ -219,5 +220,5 @@ if (root) {
     // 続きが残っていたら、開いた状態で見せる。
     // フォームに値が入っているとき（入力エラーで戻ってきたときなど）は、その値を優先して触らない
     if (throws.length) root.open = true;
-    render({ syncFields: !dartsInput.value && !remainingInput.value });
+    render({ syncFields: !roundsInput.value && !remainingInput.value });
 }

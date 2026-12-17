@@ -48,7 +48,7 @@ if (root) {
         selectedName.textContent = nickname;
         selected.classList.remove('hidden');
         chooser.classList.add('hidden');
-        document.getElementById('darts_thrown').focus();
+        document.getElementById('rounds').focus();
     }
 
     function clear() {

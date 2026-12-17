@@ -93,16 +93,34 @@ class RankingTest extends TestCase
         $staff = $this->staff();
 
         $this->actingAs($staff)
-            ->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0])
+            ->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0])
             ->assertRedirect(route('staff.scores.index'))
             ->assertSessionHas('status');
 
         $score = DartScore::firstOrFail();
         $this->assertTrue($score->user->is($player));
         $this->assertTrue($score->recorder->is($staff));
+        // 入力はラウンド数。本数は ラウンド数 × 3 で保存し、PPDは本数で割る
+        $this->assertSame(21, $score->darts_thrown);
         $this->assertSame(14.3333, $score->ppd);
 
         $this->get('/staff/scores')->assertOk()->assertSee('たろう')->assertSee('14.33');
+    }
+
+    public function test_ラウンド入力にする前の本数の記録は切り上げたラウンド数で直せる(): void
+    {
+        // 3で割り切れない本数（20本 = 7ラウンド目の途中で上がった）
+        $score = $this->score(User::factory()->create(), DartsGame::Game301, 20, 0);
+        $this->assertSame(7, $score->rounds());
+        $this->actingAs($this->staff());
+
+        $this->get("/staff/scores/{$score->id}/edit")->assertOk()
+            ->assertSee('name="rounds"', false)
+            ->assertSee('value="7"', false);
+
+        $this->put("/staff/scores/{$score->id}", ['game' => 301, 'rounds' => 8, 'remaining_points' => 0])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(24, $score->fresh()->darts_thrown);
     }
 
     public function test_会員証_q_rの中身からプレイした人を調べられる(): void
@@ -144,11 +162,11 @@ class RankingTest extends TestCase
         $player = User::factory()->create(['nickname' => 'たろう']);
         $this->actingAs($this->staff());
 
-        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+        $valid = ['player_id' => $player->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0];
 
         // 数字や文字のはずの項目に、配列（player_id[]=1 のような形）を送る。
         // 入力エラーで元の画面に戻ったとき、その画面が500エラーにならないこと。
-        foreach (['player_id', 'game', 'darts_thrown', 'remaining_points'] as $field) {
+        foreach (['player_id', 'game', 'rounds', 'remaining_points'] as $field) {
             $this->from('/staff/scores')
                 ->post('/staff/scores', [$field => ['1', '2']] + $valid)
                 ->assertRedirect('/staff/scores')
@@ -159,7 +177,7 @@ class RankingTest extends TestCase
 
         // 修正の画面も同じ
         $score = $this->score($player, DartsGame::Game301, 21, 0);
-        foreach (['game', 'darts_thrown', 'remaining_points'] as $field) {
+        foreach (['game', 'rounds', 'remaining_points'] as $field) {
             $this->from("/staff/scores/{$score->id}/edit")
                 ->put("/staff/scores/{$score->id}", [$field => ['1', '2']] + $valid)
                 ->assertSessionHasErrors($field);
@@ -174,7 +192,7 @@ class RankingTest extends TestCase
     {
         $player = User::factory()->create(['nickname' => 'たろう']);
         $this->actingAs($this->staff());
-        $input = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+        $input = ['player_id' => $player->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0];
 
         $this->post('/staff/scores', $input)->assertSessionHas('status');
         $first = DartScore::firstOrFail();
@@ -184,13 +202,13 @@ class RankingTest extends TestCase
         $this->post('/staff/scores', $input)
             ->assertRedirect(route('staff.scores.index'))
             ->assertSessionHas('duplicate.player_id', $player->id)
-            ->assertSessionHasInput('darts_thrown', 21);
+            ->assertSessionHasInput('rounds', 7);
         $this->assertSame(1, DartScore::count());
 
         $this->get('/staff/scores')->assertOk()
             ->assertSee('たろう様は、3分前に記録があります。まだ保存していません。')
             ->assertSee("No.{$first->id}")
-            ->assertSee('301・21本・残り0・PPD 14.33')
+            ->assertSee('301・7ラウンド・残り0・PPD 14.33')
             ->assertSee('name="confirm_duplicate_for" value="'.$player->id.'"', false)
             ->assertSee('それでも記録する');
 
@@ -204,7 +222,7 @@ class RankingTest extends TestCase
         $taro = User::factory()->create(['nickname' => 'たろう']);
         $hanako = User::factory()->create(['nickname' => 'はなこ']);
         $this->actingAs($this->staff());
-        $score = fn (User $u, array $extra = []) => $this->post('/staff/scores', ['player_id' => $u->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0] + $extra);
+        $score = fn (User $u, array $extra = []) => $this->post('/staff/scores', ['player_id' => $u->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0] + $extra);
 
         $score($taro);
         $score($hanako);
@@ -220,7 +238,7 @@ class RankingTest extends TestCase
     {
         $player = User::factory()->create();
         $this->actingAs($this->staff());
-        $input = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 30, 'remaining_points' => 0];
+        $input = ['player_id' => $player->id, 'game' => 301, 'rounds' => 10, 'remaining_points' => 0];
 
         $this->post('/staff/scores', $input)->assertSessionHas('status');
         $this->travel(6)->minutes();
@@ -251,7 +269,7 @@ class RankingTest extends TestCase
         $this->get('/staff/scores')->assertOk()->assertDontSee('記録1回');
 
         $this->travel(10)->minutes();
-        $this->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0]);
+        $this->post('/staff/scores', ['player_id' => $player->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0]);
 
         // 直前（5分以内）の記録は、黄色で目立たせる
         $this->get('/staff/scores')->assertOk()
@@ -270,7 +288,7 @@ class RankingTest extends TestCase
         $player = User::factory()->create(['nickname' => 'たろう']);
         $this->actingAs($staff = $this->staff());
 
-        $valid = ['player_id' => $player->id, 'game' => 301, 'darts_thrown' => 21, 'remaining_points' => 0];
+        $valid = ['player_id' => $player->id, 'game' => 301, 'rounds' => 7, 'remaining_points' => 0];
 
         // いない人
         $this->post('/staff/scores', ['player_id' => 999999] + $valid)->assertSessionHasErrors('player_id');
@@ -284,19 +302,19 @@ class RankingTest extends TestCase
         $this->post('/staff/scores', ['game' => 701] + $valid)->assertSessionHasErrors('game');
         // 2026年度は301だけ。501は選べない
         $this->post('/staff/scores', ['game' => 501] + $valid)->assertSessionHasErrors('game');
-        // 本数が0
-        $this->post('/staff/scores', ['darts_thrown' => 0] + $valid)->assertSessionHasErrors('darts_thrown');
+        // ラウンド数が0
+        $this->post('/staff/scores', ['rounds' => 0] + $valid)->assertSessionHasErrors('rounds');
         // 残りがスタートの点数より多い
         $this->post('/staff/scores', ['remaining_points' => 302] + $valid)->assertSessionHasErrors('remaining_points');
         // 残りがマイナス
         $this->post('/staff/scores', ['remaining_points' => -1] + $valid)->assertSessionHasErrors('remaining_points');
-        // 5本で301点は取れない（1投の最大は60点）
-        $this->post('/staff/scores', ['darts_thrown' => 5] + $valid)->assertSessionHasErrors('darts_thrown');
+        // 1ラウンドで301点は取れない（1ラウンドの最大は180点）
+        $this->post('/staff/scores', ['rounds' => 1] + $valid)->assertSessionHasErrors('rounds');
 
         $this->assertSame(0, DartScore::count());
 
-        // 6本で301点は、理論上ありえるので通る
-        $this->post('/staff/scores', ['darts_thrown' => 6] + $valid)->assertSessionHasNoErrors();
+        // 2ラウンド（6本）で301点は、理論上ありえるので通る
+        $this->post('/staff/scores', ['rounds' => 2] + $valid)->assertSessionHasNoErrors();
         $this->assertSame(1, DartScore::count());
     }
 
@@ -308,7 +326,7 @@ class RankingTest extends TestCase
 
         $this->get("/staff/scores/{$score->id}/edit")->assertOk();
 
-        $this->put("/staff/scores/{$score->id}", ['game' => 501, 'darts_thrown' => 30, 'remaining_points' => 51])
+        $this->put("/staff/scores/{$score->id}", ['game' => 501, 'rounds' => 10, 'remaining_points' => 51])
             ->assertRedirect(route('staff.scores.index'));
 
         $score->refresh();
@@ -333,9 +351,9 @@ class RankingTest extends TestCase
         $this->get("/staff/scores/{$score->id}/edit")->assertForbidden();
 
         // 自分で良いスコアを入れたり、書き換えたり、消したりはできない
-        $this->post('/staff/scores', ['player_id' => $score->user_id, 'game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->post('/staff/scores', ['player_id' => $score->user_id, 'game' => 301, 'rounds' => 2, 'remaining_points' => 0])->assertForbidden();
         $this->postJson('/staff/scores/player', ['code' => 'x'])->assertForbidden();
-        $this->put("/staff/scores/{$score->id}", ['game' => 301, 'darts_thrown' => 6, 'remaining_points' => 0])->assertForbidden();
+        $this->put("/staff/scores/{$score->id}", ['game' => 301, 'rounds' => 2, 'remaining_points' => 0])->assertForbidden();
         $this->delete("/staff/scores/{$score->id}")->assertForbidden();
 
         $this->assertSame(1, DartScore::count());
@@ -587,13 +605,13 @@ class RankingTest extends TestCase
         $old = $this->score(User::factory()->create(), DartsGame::Game501, 30, 51);
         $this->get("/staff/scores/{$old->id}/edit")->assertOk()
             ->assertSee('name="game" value="501"', false);
-        $this->put("/staff/scores/{$old->id}", ['game' => 501, 'darts_thrown' => 24, 'remaining_points' => 21])
+        $this->put("/staff/scores/{$old->id}", ['game' => 501, 'rounds' => 8, 'remaining_points' => 21])
             ->assertRedirect(route('staff.scores.index'));
         $this->assertSame(DartsGame::Game501, $old->fresh()->game);
 
         // 301の記録を501に変えることはできない
         $new = $this->score(User::factory()->create(), DartsGame::Game301, 21, 0);
-        $this->put("/staff/scores/{$new->id}", ['game' => 501, 'darts_thrown' => 30, 'remaining_points' => 51])
+        $this->put("/staff/scores/{$new->id}", ['game' => 501, 'rounds' => 10, 'remaining_points' => 51])
             ->assertSessionHasErrors('game');
 
         $this->get('/staff/summary')->assertOk()->assertSee('301のゲームで');

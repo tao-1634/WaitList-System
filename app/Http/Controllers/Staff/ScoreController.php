@@ -27,6 +27,9 @@ use Illuminate\View\View;
  */
 class ScoreController extends Controller
 {
+    /** 入力できるラウンド数の上限（保存する本数 999本以内） */
+    private const MAX_ROUNDS = 333;
+
     public function index(Request $request): View
     {
         // 入力エラーで戻ってきたときに、選んでいた人をそのまま表示する。
@@ -101,7 +104,7 @@ class ScoreController extends Controller
                 'nickname' => $player->nickname,
                 'score_id' => $result->id,
                 'minutes_ago' => (int) $result->created_at->diffInMinutes(now(), true),
-                'summary' => sprintf('%s・%d本・残り%d・PPD %.2f', $result->game->label(), $result->darts_thrown, $result->remaining_points, $result->ppd),
+                'summary' => sprintf('%s・%dラウンド・残り%d・PPD %.2f', $result->game->label(), $result->rounds(), $result->remaining_points, $result->ppd),
             ]);
         }
 
@@ -173,6 +176,8 @@ class ScoreController extends Controller
      * スコアの入力チェック。
      *
      * @param  list<DartsGame>  $games  選べるゲーム
+     * スタッフはラウンド数（rounds）を入力する。保存する本数は ラウンド数 × 3（PPDの計算は本数のまま）。
+     *
      * @return array{game: int, darts_thrown: int, remaining_points: int}
      */
     private function validateScore(Request $request, array $games): array
@@ -181,16 +186,17 @@ class ScoreController extends Controller
 
         $data = $request->validate([
             'game' => ['required', 'integer', Rule::in(array_column($games, 'value'))],
-            'darts_thrown' => ['required', 'integer', 'between:1,999'],
+            'rounds' => ['required', 'integer', 'between:1,'.self::MAX_ROUNDS],
             'remaining_points' => ['required', 'integer', 'min:0'],
         ], [
             'game' => "ゲーム（{$labels}）を選んでください。",
-            'darts_thrown' => '投げた本数は、1〜999の数字で入力してください。',
+            'rounds' => 'ラウンド数は、1〜'.self::MAX_ROUNDS.'の数字で入力してください。',
             'remaining_points' => '残りの点数は、0以上の数字で入力してください。',
         ]);
 
         $game = DartsGame::from((int) $data['game']);
-        $darts = (int) $data['darts_thrown'];
+        $rounds = (int) $data['rounds'];
+        $darts = $rounds * DartScore::DARTS_PER_ROUND;
         $remaining = (int) $data['remaining_points'];
 
         if ($remaining > $game->startPoints()) {
@@ -199,11 +205,11 @@ class ScoreController extends Controller
             ]);
         }
 
-        // ありえない数字（入力ミス）をはじく。1投で取れるのは最大60点。
+        // ありえない数字（入力ミス）をはじく。1投で取れるのは最大60点（1ラウンド180点）。
         $scored = DartScore::pointsScored($game, $remaining);
         if ($scored > $darts * DartScore::MAX_POINTS_PER_DART) {
             throw ValidationException::withMessages([
-                'darts_thrown' => "{$darts}本で{$scored}点は取れません（1投の最大は".DartScore::MAX_POINTS_PER_DART.'点）。本数と残りの点数を確認してください。',
+                'rounds' => "{$rounds}ラウンドで{$scored}点は取れません（1ラウンドの最大は".(DartScore::DARTS_PER_ROUND * DartScore::MAX_POINTS_PER_DART).'点）。ラウンド数と残りの点数を確認してください。',
             ]);
         }
 

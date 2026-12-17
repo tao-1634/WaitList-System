@@ -23,9 +23,9 @@
 
 <div class="grid grid-cols-2 gap-3">
     <div>
-        <label for="darts_thrown" class="field-label">投げた本数</label>
-        <input id="darts_thrown" name="darts_thrown" type="number" inputmode="numeric" min="1" max="999" required
-            value="{{ $oldNumber('darts_thrown', $score?->darts_thrown) }}" class="field-input">
+        <label for="rounds" class="field-label">ラウンド数</label>
+        <input id="rounds" name="rounds" type="number" inputmode="numeric" min="1" max="333" required
+            value="{{ $oldNumber('rounds', $score?->rounds()) }}" class="field-input">
     </div>
     <div>
         <label for="remaining_points" class="field-label">残りの点数</label>
@@ -34,6 +34,6 @@
     </div>
 </div>
 <p class="text-xs text-slate-500">
-    残りの点数は、ダーツマシンに出ている数字をそのまま入力します。上がった人は 0。<br>
-    獲得した点数（ゲームの点数 − 残り）とPPD（獲得した点数 ÷ 投げた本数）は、自動で計算されます。
+    ラウンド数と残りの点数は、ダーツマシンに出ている数字をそのまま入力します。上がった人は 0。<br>
+    獲得した点数（ゲームの点数 − 残り）とPPD（獲得した点数 ÷ 投げた本数）は、自動で計算されます。投げた本数は「ラウンド数 × 3」で数えます。
 </p>

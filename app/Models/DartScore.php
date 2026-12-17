@@ -17,6 +17,9 @@ class DartScore extends Model
     /** 1投で取れる最大の点数（20のトリプル） */
     public const MAX_POINTS_PER_DART = 60;
 
+    /** 1ラウンドで投げる本数 */
+    public const DARTS_PER_ROUND = 3;
+
     /** @var list<string> */
     protected $fillable = [
         'game',
@@ -53,6 +56,15 @@ class DartScore extends Model
     {
         // 小数第4位まで保存する（画面に出すのは第2位まで）
         return round($pointsScored / $dartsThrown, 4);
+    }
+
+    /**
+     * ラウンド数。スタッフはラウンド数で入力し、保存は本数（ラウンド数 × 3）。
+     * 3で割り切れない本数（ラウンド入力にする前の記録）は、途中のラウンドも1ラウンドと数える（切り上げ）。
+     */
+    public function rounds(): int
+    {
+        return (int) ceil($this->darts_thrown / self::DARTS_PER_ROUND);
     }
 
     /** 1ラウンド（3投）あたりの平均 = PPD × 3 */

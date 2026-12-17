@@ -690,7 +690,7 @@ class CompanionTest extends TestCase
             ->assertDontSee('data-player-id="'.$notJoined->id.'"', false)
             ->assertSeeInOrder(['だいひょう', 'どうこう']);
 
-        $this->post('/staff/scores', ['player_id' => $companion->id, 'game' => DartsGame::Game301->value, 'darts_thrown' => 21, 'remaining_points' => 0])
+        $this->post('/staff/scores', ['player_id' => $companion->id, 'game' => DartsGame::Game301->value, 'rounds' => 7, 'remaining_points' => 0])
             ->assertSessionHas('status');
         $this->assertTrue(DartScore::firstOrFail()->user->is($companion));
     }

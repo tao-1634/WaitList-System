@@ -124,7 +124,7 @@
                                 <th class="py-2 pr-3 font-bold">時刻</th>
                                 <th class="py-2 pr-3 font-bold">ニックネーム</th>
                                 <th class="py-2 pr-3 font-bold">ゲーム</th>
-                                <th class="py-2 pr-3 text-right font-bold">本数</th>
+                                <th class="py-2 pr-3 text-right font-bold">ラウンド</th>
                                 <th class="py-2 pr-3 text-right font-bold">残り</th>
                                 <th class="py-2 pr-3 text-right font-bold">獲得</th>
                                 <th class="py-2 pr-3 text-right font-bold">PPD</th>
@@ -138,7 +138,7 @@
                                     <td class="py-2 pr-3 tabular-nums whitespace-nowrap">{{ $score->created_at->format('n/j H:i') }}</td>
                                     <td class="py-2 pr-3 font-bold">{{ $score->user->nickname }}</td>
                                     <td class="py-2 pr-3 tabular-nums">{{ $score->game->label() }}</td>
-                                    <td class="py-2 pr-3 text-right tabular-nums">{{ $score->darts_thrown }}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums">{{ $score->rounds() }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $score->remaining_points }}</td>
                                     <td class="py-2 pr-3 text-right tabular-nums">{{ $score->points_scored }}</td>
                                     <td class="py-2 pr-3 text-right font-black tabular-nums">{{ number_format($score->ppd, 2) }}</td>
