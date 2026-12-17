@@ -11,6 +11,11 @@
         {{-- カメラを画面いっぱいに出す、スキャンのためだけの画面へ --}}
         <a href="{{ route('staff.scan.full') }}" class="btn btn-primary w-full">スキャン専用の画面を開く（カメラを大きく表示）</a>
 
+        {{-- 照合の音（成功・満台・失敗で別の音）。動きは resources/js/scan-sound.js --}}
+        <button type="button" id="scan-sound" aria-pressed="false" class="btn btn-quiet w-full">
+            <span data-sound-icon aria-hidden="true">🔇</span><span data-sound-label class="ml-1">タップして音をオン</span>
+        </button>
+
         <section class="card space-y-3">
             <button type="button" id="camera-toggle" class="btn btn-quiet w-full">カメラで読み取る</button>
             <p id="camera-note" class="text-sm text-slate-600"></p>

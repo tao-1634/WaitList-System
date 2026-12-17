@@ -4,7 +4,7 @@
 //   3. 整理番号の手入力
 // 2と3は同じ入力欄を使う。
 //
-// 照合の結果は、画面の中央にポップアップ（<dialog>）で出す。
+// 照合の結果は、画面の中央にポップアップ（<dialog>）で出し、成功・満台・失敗で別々の音を鳴らす（scan-sound.js）。
 //
 // 画面は2つある（どちらもこのファイルが動かす）。
 //   /staff/scan      … ふつうの入店照合の画面。カメラはボタンを押したときに起動する
@@ -12,6 +12,7 @@
 
 import { createQrCamera, switchLabel } from './qr-camera';
 import { setupScanFullscreen } from './scan-fullscreen';
+import { setupScanSound } from './scan-sound';
 
 const root = document.getElementById('scanner');
 
@@ -34,6 +35,7 @@ if (root) {
     const dialogMessage = document.getElementById('scan-dialog-message');
     const dialogDetail = document.getElementById('scan-dialog-detail');
     const dialogClose = document.getElementById('scan-dialog-close');
+    const sound = setupScanSound(document.getElementById('scan-sound'));
 
     // 結果ごとの見た目。
     //   entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった
@@ -71,6 +73,7 @@ if (root) {
 
         clearTimeout(closeTimer);
         if (!dialog.open) dialog.showModal();
+        sound.play(state);
 
         // 失敗のときは、すぐ読み直せるように自動で閉じる。
         // 入店できたとき・満台のときは、スタッフが確かめてから「OK」を押すまで出したままにする。

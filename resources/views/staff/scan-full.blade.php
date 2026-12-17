@@ -38,6 +38,15 @@
             </a>
             <h1 class="min-w-0 flex-1 truncate text-center text-base font-bold">入店照合</h1>
             <div class="flex shrink-0 items-center gap-2">
+                {{--
+                    照合の音（成功・満台・失敗で別の音）。動きは resources/js/scan-sound.js。
+                    iPhone・iPad は画面に一度触れるまで音を出せないので、そのあいだは「タップして音をオン」と出る。
+                    幅のせまいスマホでは絵文字だけにして、タイトルが消えないようにする。
+                --}}
+                <button type="button" id="scan-sound" aria-pressed="false"
+                    class="min-h-11 min-w-11 shrink-0 rounded-lg px-2 text-sm font-bold ring-1 ring-white/40 hover:bg-white/10 sm:px-3">
+                    <span data-sound-icon aria-hidden="true">🔇</span><span data-sound-label class="max-sm:sr-only">タップして音をオン</span>
+                </button>
                 {{-- 内側と外側のカメラの切り替え。カメラが動いているあいだだけ出る。選んだ向きは端末が覚える。 --}}
                 <button type="button" id="camera-switch"
                     class="hidden min-h-11 shrink-0 rounded-lg px-3 text-sm font-bold ring-1 ring-white/40 hover:bg-white/10"></button>
