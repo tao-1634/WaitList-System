@@ -65,7 +65,7 @@
                 <div class="queue-number-card">
                     <span>整理番号</span>
                     <strong class="tabular-nums">{{ $ticket->id }}</strong>
-                    <span class="ticket-game">{{ $game->label() }}・{{ $ticket->party_size }}名@if ($fee = $ticket->entry_fee ?? $ticket->entryFeeQuote())・料金 {{ number_format($fee) }}円（1人{{ number_format(intdiv($fee, max(1, $ticket->party_size))) }}円）@endif</span>
+                    <span class="ticket-game">{{ $game->label() }}・{{ $ticket->party_size }}名@if ($fee = $ticket->entry_fee ?? $ticket->entryFeeQuote())・料金 {{ number_format($fee) }}円{{ ($perPerson = $ticket->paidFeePerPerson()) !== null ? '（1人'.number_format($perPerson).'円）' : '' }}@endif</span>
                 </div>
 
                 @include('partials.ticket-status', ['isCompanion' => ! $own])

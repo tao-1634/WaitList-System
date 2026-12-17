@@ -581,10 +581,16 @@ class ReservationService
     /**
      * 途中退店があったことを記録する（最初の1回の日時を残す）。
      * これ以降、この整理券には同行者を追加できない（joinBlockedReason を参照）。
+     *
+     * 組の人数（party_size）も1人減らす。party_size は「今この組にいる人数」として扱うため、
+     * これから受け取る料金（延長料金・入店前なら入店料金）が、残っている人数分になる。
+     * すでに受け取った料金（entry_fee・extension_fee）は、記録した金額のまま変えない（返金はしない）。
      */
     private function markMemberCheckedOut(Reservation $reservation): void
     {
         $reservation->member_checked_out_at ??= now();
+        // 代表者は必ず残るので1人未満にはならないが、念のため1で止める
+        $reservation->party_size = max(1, $reservation->party_size - 1);
         $reservation->save();
     }
 

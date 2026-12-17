@@ -274,6 +274,76 @@ class HttpTest extends TestCase
         $this->actingAs($other)->get('/dashboard')->assertOk()->assertSee('1ゲーム延長しました（追加料金 200円）');
     }
 
+    public function test_プレイ中に1人退店したら延長料金が残った人数分になる(): void
+    {
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $ticket = $service->create($guest, GameType::Darts, 3);
+        $service->join(User::factory()->create(), $ticket);
+        $service->join($leaving = User::factory()->create(['nickname' => 'さきにかえる']), $ticket);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($guest->qr_token);
+        $this->actingAs(User::factory()->staff()->create());
+        $this->get('/staff')->assertOk()->assertSee('延長 +300円');
+
+        // 3名で入店したあと、1人だけ先に帰った
+        $this->travel(10)->minutes();
+        $this->post(route('staff.members.checkout', [$ticket, $leaving]))->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(2, $ticket->party_size);
+        // 入店のときに受け取った料金（3名分）は、記録したまま変えない
+        $this->assertSame(300, $ticket->entry_fee);
+        // マイページの「1人あたり」は、300円 ÷ 2名 にならないように出さない
+        $this->actingAs($guest)->get('/dashboard')->assertOk()->assertSee('2名・料金 300円')->assertDontSee('1人150円');
+        $this->actingAs(User::factory()->staff()->create());
+
+        // 延長ボタンと確認の文が、残った2名分（2名 × 100円）になる
+        $this->get('/staff')->assertOk()
+            ->assertSee('延長 +200円')->assertDontSee('延長 +300円')
+            ->assertSee(\Illuminate\Support\Js::from("{$ticket->id}番を1ゲーム延長します。追加料金は 200円（2名 × 100円）です。お客様から集金しましたか？")->toHtml(), false);
+        $this->post("/staff/reservations/{$ticket->id}/extend")
+            ->assertSessionHas('status', "{$ticket->id}番を1ゲーム延長しました。お客様から追加料金 200円（2名）を集金してください。");
+        $this->assertSame(200, $ticket->fresh()->extension_fee);
+    }
+
+    public function test_延長したあとに1人退店しても受け取った延長料金は変えない(): void
+    {
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $ticket = $service->create($guest, GameType::Darts, 2);
+        $service->join($leaving = User::factory()->create(), $ticket);
+        $service->callNext(GameType::Darts);
+        $service->checkIn($guest->qr_token);
+        $service->extend($ticket);
+
+        $this->actingAs(User::factory()->staff()->create());
+        $this->post(route('staff.members.checkout', [$ticket, $leaving]))->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(1, $ticket->party_size);
+        $this->assertSame(200, $ticket->extension_fee);
+        $this->get('/staff')->assertOk()->assertSee('延長済み・追加料金 200円')->assertDontSee('延長 +');
+    }
+
+    public function test_入店前に1人退店したら入店料金も残った人数分になる(): void
+    {
+        $service = app(ReservationService::class);
+        $guest = User::factory()->create();
+        $ticket = $service->create($guest, GameType::Darts, 3);
+        $service->join($absent = User::factory()->create(), $ticket);
+        $this->actingAs(User::factory()->staff()->create());
+
+        // 来ていない同行者を、呼び出す前に外した
+        $this->post(route('staff.members.checkout', [$ticket, $absent]))->assertSessionHasNoErrors();
+        $this->travel(10)->minutes();
+        $service->callNext(GameType::Darts);
+        $entered = $service->checkIn($guest->qr_token);
+        $this->assertSame(2, $entered->fresh()->party_size);
+        $this->assertSame(200, $entered->fresh()->entry_fee);
+
+        // マイページの「1人あたり」も、残った人数で割った金額
+        $this->actingAs($guest)->get('/dashboard')->assertOk()->assertSee('2名・料金 200円（1人100円）');
+    }
+
     public function test_ダーツもミニゲームも1人100円で入店のときに人数分を記録して集計する(): void
     {
         $service = app(ReservationService::class);

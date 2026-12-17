@@ -94,6 +94,28 @@ class Reservation extends Model
     }
 
     /**
+     * 参加者の画面に出す「1人あたりの入店料金」（円）。料金がなければ null。
+     * 記録した入店料金（entry_fee）÷ 人数。入店のあとで設定を変えても、受け取った金額から出す。
+     *
+     * 入店のあとに途中退店があると、人数（party_size）は減るが、受け取った料金は入店したときの人数分のまま。
+     * 割ると1人あたりがずれるので、そのときは null（1人あたりを出さない）。
+     */
+    public function paidFeePerPerson(): ?int
+    {
+        $fee = $this->entry_fee ?? $this->entryFeeQuote();
+        if ($fee === null) {
+            return null;
+        }
+
+        if ($this->entry_fee !== null && $this->checked_in_at !== null
+            && $this->member_checked_out_at !== null && $this->member_checked_out_at->gt($this->checked_in_at)) {
+            return null;
+        }
+
+        return intdiv($fee, max(1, $this->party_size));
+    }
+
+    /**
      * 延長したときの追加料金（円）＝ 組の人数 × 1人あたりの金額。延長できないゲームなら null。
      * 延長したあとは、そのときに記録した金額（extension_fee）を見ること。
      */
