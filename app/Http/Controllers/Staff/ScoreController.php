@@ -30,19 +30,60 @@ class ScoreController extends Controller
     /** 入力できるラウンド数の上限（保存する本数 999本以内） */
     private const MAX_ROUNDS = 333;
 
+    /** まとめて記録できる人数の上限（ダーツマシン1台で一緒に投げられる人数より多めに） */
+    private const MAX_PLAYERS = 8;
+
     public function index(Request $request): View
     {
-        // 入力エラーで戻ってきたときに、選んでいた人をそのまま表示する。
-        // 送られてきた値は数字とは限らない（player_id[]=1 のように配列を送りつけることもできる）。
-        // 配列のまま find() に渡すと「複数件の検索」になって画面が500エラーになるので、数字のときだけ使う。
-        $selectedId = $request->old('player_id');
-
         return view('staff.scores.index', [
             'games' => DartsGame::available(),
             'candidates' => $this->candidates(),
-            'selectedPlayer' => is_numeric($selectedId) ? $this->guests()->find((int) $selectedId) : null,
+            'selectedPlayers' => $this->oldPlayers($request),
+            'duplicates' => session('duplicates') ?? (session('duplicate') ? [session('duplicate')] : []),
             'scores' => DartScore::query()->with(['user:id,nickname', 'recorder:id,nickname'])->latest('id')->paginate(30),
         ]);
+    }
+
+    /**
+     * 入力エラーや「直前に記録があります」の確認で戻ってきたときに、選んでいた人と入れていた数字をそのまま出す。
+     * 送られてきた値は数字とは限らない（配列を送りつけることもできる）ので、数字のものだけを使う。
+     * 1人ずつの形（player_id・rounds・remaining_points）で送られてきたとき（更新前の画面を開いたままのタブレットなど）も、1行にして出す。
+     *
+     * @return list<array{id: int, nickname: string, rounds: ?string, remaining_points: ?string}>
+     */
+    private function oldPlayers(Request $request): array
+    {
+        $rows = $request->old('players');
+
+        if (! is_array($rows)) {
+            $rows = is_numeric($request->old('player_id'))
+                ? [['id' => $request->old('player_id'), 'rounds' => $request->old('rounds'), 'remaining_points' => $request->old('remaining_points')]]
+                : [];
+        }
+
+        $rows = array_values(array_filter(
+            array_slice($rows, 0, self::MAX_PLAYERS),
+            fn ($row) => is_array($row) && is_numeric($row['id'] ?? null),
+        ));
+
+        $users = $rows === [] ? collect() : $this->guests()->whereKey(array_map(fn ($row) => (int) $row['id'], $rows))->get()->keyBy('id');
+        $number = fn ($value) => is_numeric($value) ? (string) $value : null;
+
+        $result = [];
+        foreach ($rows as $row) {
+            $user = $users->get((int) $row['id']);
+            if ($user === null || isset($result[$user->id])) {
+                continue;
+            }
+            $result[$user->id] = [
+                'id' => $user->id,
+                'nickname' => $user->nickname,
+                'rounds' => $number($row['rounds'] ?? null),
+                'remaining_points' => $number($row['remaining_points'] ?? null),
+            ];
+        }
+
+        return array_values($result);
     }
 
     /**
@@ -71,6 +112,12 @@ class ScoreController extends Controller
 
     public function store(Request $request, RankingService $ranking): RedirectResponse
     {
+        // いまの画面は、選んだ人（1人でも何人でも）を players[] で送ってくる
+        if ($request->has('players')) {
+            return $this->storeMany($request, $ranking);
+        }
+
+        // 以下は、1人ずつの形（player_id）で送られてきたとき（更新前の画面を開いたままの端末など）
         $data = $this->validateScore($request, DartsGame::available());
         $player = $this->findPlayer($request);
 
@@ -114,6 +161,135 @@ class ScoreController extends Controller
             'status',
             sprintf('%s様の記録を保存しました（%s・PPD %.2f・現在%d位）。', $player->nickname, $result->game->label(), $result->ppd, $rank),
         );
+    }
+
+    /**
+     * 同じ台で一緒に投げた何人かの記録を、まとめて保存する。
+     * ゲームは全員共通。ラウンド数・残りの点数は1人ずつ。
+     * 1人でも入力ミスや「直前に記録があります」があれば、だれの記録も保存しない（全員そろって保存するか、しないか）。
+     */
+    private function storeMany(Request $request, RankingService $ranking): RedirectResponse
+    {
+        $games = DartsGame::available();
+        $labels = implode(' / ', array_map(fn (DartsGame $g) => $g->label(), $games));
+        $game = DartsGame::from((int) $request->validate(
+            ['game' => ['required', 'integer', Rule::in(array_column($games, 'value'))]],
+            ['game' => "ゲーム（{$labels}）を選んでください。"],
+        )['game']);
+
+        $rows = $this->validatePlayers($request, $game);
+
+        // 「それでも記録する」を押したとき、確認した人たちのIDが送られてくる。確認していない人の分は、もう一度確認する。
+        $confirmFor = $request->input('confirm_duplicate_for');
+        $confirmed = collect(is_array($confirmFor) ? $confirmFor : [$confirmFor])
+            ->filter(fn ($id) => is_scalar($id))
+            ->map(fn ($id) => (string) $id)
+            ->all();
+
+        $result = DB::transaction(function () use ($rows, $request, $confirmed) {
+            // 2台のタブレットで同時に記録しても、1つずつ順番に処理させる（1人のときと同じ）。
+            // 何人かをまとめてロックするときは、IDの小さい順に。順番がばらばらだと、おたがいに待ち続けることがある。
+            User::query()->whereKey(array_map(fn (array $r) => $r['player']->id, $rows))->orderBy('id')->lockForUpdate()->get();
+
+            $recent = [];
+            foreach ($rows as $row) {
+                if (! in_array((string) $row['player']->id, $confirmed, true) && ($score = $this->recentScoreOf($row['player']))) {
+                    $recent[] = ['player' => $row['player'], 'score' => $score];
+                }
+            }
+            if ($recent !== []) {
+                return ['recent' => $recent];
+            }
+
+            return ['saved' => array_map(function (array $row) use ($request) {
+                $score = new DartScore($row['data']);
+                $score->user()->associate($row['player']);
+                $score->recorder()->associate($request->user());
+                $score->save();
+
+                return $score;
+            }, $rows)];
+        });
+
+        // 直前の記録がある人がいた（だれの分もまだ保存していない）。入力した内容を残したまま、確認を出して戻す
+        if (isset($result['recent'])) {
+            return redirect()->route('staff.scores.index')->withInput()->with('duplicates', array_map(fn (array $r) => [
+                'player_id' => $r['player']->id,
+                'nickname' => $r['player']->nickname,
+                'score_id' => $r['score']->id,
+                'minutes_ago' => (int) $r['score']->created_at->diffInMinutes(now(), true),
+                'summary' => sprintf('%s・%dラウンド・残り%d・PPD %.2f', $r['score']->game->label(), $r['score']->rounds(), $r['score']->remaining_points, $r['score']->ppd),
+            ], $result['recent']));
+        }
+
+        // 全員を保存してから順位を出す（一緒に投げた人どうしの順位も反映される）
+        $parts = array_map(
+            fn (DartScore $s) => sprintf('%s様（PPD %.2f・現在%d位）', $s->user->nickname, $s->ppd, $ranking->entryOf($s->user)['rank']),
+            $result['saved'],
+        );
+
+        return redirect()->route('staff.scores.index')->with(
+            'status',
+            sprintf('%sの記録を保存しました（%s）。', implode('、', $parts), $game->label()),
+        );
+    }
+
+    /**
+     * まとめて記録するときの、1人ずつの入力チェック。
+     * エラーのメッセージには、だれの分かが分かるようにニックネームを付ける。
+     *
+     * @return list<array{player: User, data: array{game: int, darts_thrown: int, remaining_points: int}}>
+     */
+    private function validatePlayers(Request $request, DartsGame $game): array
+    {
+        $choose = 'プレイした人を選ぶか、会員証QRを読み取ってください。';
+        $rows = $request->input('players');
+
+        if (! is_array($rows) || $rows === []) {
+            throw ValidationException::withMessages(['players' => $choose]);
+        }
+        if (count($rows) > self::MAX_PLAYERS) {
+            throw ValidationException::withMessages(['players' => 'まとめて記録できるのは'.self::MAX_PLAYERS.'人までです。']);
+        }
+
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = is_array($row) ? ($row['id'] ?? null) : null;
+            // 数字だけ（"1e3" や " 1" のような書き方は受け付けない）
+            if ((! is_string($id) && ! is_int($id)) || ! preg_match('/\A[1-9][0-9]{0,18}\z/', (string) $id)) {
+                throw ValidationException::withMessages(['players' => $choose]);
+            }
+            $ids[] = (int) $id;
+        }
+        if (count(array_unique($ids)) !== count($ids)) {
+            throw ValidationException::withMessages(['players' => '同じ人が2回選ばれています。選び直してください。']);
+        }
+
+        // スタッフのアカウントには記録できない
+        $players = $this->guests()->whereKey($ids)->get()->keyBy('id');
+        if ($players->count() !== count($ids)) {
+            throw ValidationException::withMessages(['players' => $choose]);
+        }
+
+        $errors = [];
+        $result = [];
+        foreach (array_values($rows) as $i => $row) {
+            $player = $players->get($ids[$i]);
+            try {
+                $data = $this->checkNumbers($game, $row['rounds'] ?? null, $row['remaining_points'] ?? null);
+                $result[] = ['player' => $player, 'data' => $data];
+            } catch (ValidationException $e) {
+                foreach ($e->errors() as $field => $messages) {
+                    $errors["players.{$i}.{$field}"] = array_map(fn ($m) => "{$player->nickname}様：{$m}", $messages);
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $result;
     }
 
     /**
@@ -176,25 +352,36 @@ class ScoreController extends Controller
      * スコアの入力チェック。
      *
      * @param  list<DartsGame>  $games  選べるゲーム
-     * スタッフはラウンド数（rounds）を入力する。保存する本数は ラウンド数 × 3（PPDの計算は本数のまま）。
-     *
+     *                                  スタッフはラウンド数（rounds）を入力する。保存する本数は ラウンド数 × 3（PPDの計算は本数のまま）。
      * @return array{game: int, darts_thrown: int, remaining_points: int}
      */
     private function validateScore(Request $request, array $games): array
     {
         $labels = implode(' / ', array_map(fn (DartsGame $g) => $g->label(), $games));
 
-        $data = $request->validate([
-            'game' => ['required', 'integer', Rule::in(array_column($games, 'value'))],
+        $game = DartsGame::from((int) $request->validate(
+            ['game' => ['required', 'integer', Rule::in(array_column($games, 'value'))]],
+            ['game' => "ゲーム（{$labels}）を選んでください。"],
+        )['game']);
+
+        return $this->checkNumbers($game, $request->input('rounds'), $request->input('remaining_points'));
+    }
+
+    /**
+     * ラウンド数と残りの点数のチェック（1人分）。エラーは rounds / remaining_points のキーで返す。
+     *
+     * @return array{game: int, darts_thrown: int, remaining_points: int}
+     */
+    private function checkNumbers(DartsGame $game, mixed $rounds, mixed $remaining): array
+    {
+        $data = validator(['rounds' => $rounds, 'remaining_points' => $remaining], [
             'rounds' => ['required', 'integer', 'between:1,'.self::MAX_ROUNDS],
             'remaining_points' => ['required', 'integer', 'min:0'],
         ], [
-            'game' => "ゲーム（{$labels}）を選んでください。",
             'rounds' => 'ラウンド数は、1〜'.self::MAX_ROUNDS.'の数字で入力してください。',
             'remaining_points' => '残りの点数は、0以上の数字で入力してください。',
-        ]);
+        ])->validate();
 
-        $game = DartsGame::from((int) $data['game']);
         $rounds = (int) $data['rounds'];
         $darts = $rounds * DartScore::DARTS_PER_ROUND;
         $remaining = (int) $data['remaining_points'];

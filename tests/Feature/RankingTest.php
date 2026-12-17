@@ -209,7 +209,7 @@ class RankingTest extends TestCase
             ->assertSee('たろう様は、3分前に記録があります。まだ保存していません。')
             ->assertSee("No.{$first->id}")
             ->assertSee('301・7ラウンド・残り0・PPD 14.33')
-            ->assertSee('name="confirm_duplicate_for" value="'.$player->id.'"', false)
+            ->assertSee('name="confirm_duplicate_for[]" value="'.$player->id.'"', false)
             ->assertSee('それでも記録する');
 
         // 別のゲームだったので「それでも記録する」→ 保存される
@@ -232,6 +232,129 @@ class RankingTest extends TestCase
         // 配列などのでたらめな値でも、確認は省かれない
         $score($hanako, ['confirm_duplicate_for' => [$hanako->id]])->assertSessionHas('duplicate.player_id', $hanako->id);
         $this->assertSame(2, DartScore::count());
+    }
+
+    public function test_同じ台の何人かをまとめて記録できる(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $hanako = User::factory()->create(['nickname' => 'はなこ']);
+        $staff = $this->staff();
+        $this->actingAs($staff);
+
+        $this->post('/staff/scores', ['game' => 301, 'players' => [
+            ['id' => $taro->id, 'rounds' => 7, 'remaining_points' => 0],
+            ['id' => (string) $hanako->id, 'rounds' => '7', 'remaining_points' => '91'],
+        ]])
+            ->assertRedirect(route('staff.scores.index'))
+            ->assertSessionHas('status', 'たろう様（PPD 14.33・現在1位）、はなこ様（PPD 10.00・現在2位）の記録を保存しました（301）。');
+
+        $this->assertSame(2, DartScore::count());
+        $t = DartScore::where('user_id', $taro->id)->firstOrFail();
+        $h = DartScore::where('user_id', $hanako->id)->firstOrFail();
+        // 本数はラウンド数×3。PPDの計算は1人ずつ（1人のときと同じ）
+        $this->assertSame([21, 0, 14.3333], [$t->darts_thrown, $t->remaining_points, $t->ppd]);
+        $this->assertSame([21, 91, 10.0], [$h->darts_thrown, $h->remaining_points, $h->ppd]);
+        $this->assertSame($staff->id, $h->recorded_by);
+
+        // 1人だけでも同じ形で送れる
+        $jiro = User::factory()->create(['nickname' => 'じろう']);
+        $this->post('/staff/scores', ['game' => 301, 'players' => [['id' => $jiro->id, 'rounds' => 10, 'remaining_points' => 1]]])
+            ->assertSessionHas('status');
+        $this->assertSame(3, DartScore::count());
+    }
+
+    public function test_まとめて記録で1人でも入力ミスがあればだれの分も保存しない(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $hanako = User::factory()->create(['nickname' => 'はなこ']);
+        $staff = $this->staff();
+        $this->actingAs($staff);
+        $ok = ['id' => $taro->id, 'rounds' => 7, 'remaining_points' => 0];
+
+        // はなこさんの分が、2ラウンドで301点（取れない）
+        $this->from('/staff/scores')
+            ->post('/staff/scores', ['game' => 301, 'players' => [$ok, ['id' => $hanako->id, 'rounds' => 1, 'remaining_points' => 0]]])
+            ->assertRedirect('/staff/scores')
+            ->assertSessionHasErrors('players.1.rounds');
+        $this->assertSame('はなこ様：1ラウンドで301点は取れません（1ラウンドの最大は180点）。ラウンド数と残りの点数を確認してください。', session('errors')->first('players.1.rounds'));
+        $this->assertSame(0, DartScore::count());
+
+        // 戻った画面には、選んでいた2人と入れていた数字が残る（JSが行を作るための data-initial）
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('はなこ様：1ラウンドで301点', false)
+            ->assertSee('"nickname":"\u306f\u306a\u3053"', false);
+
+        $bad = fn (array $players) => $this->post('/staff/scores', ['game' => 301, 'players' => $players]);
+        $bad([])->assertSessionHasErrors('players');
+        $bad([$ok, $ok])->assertSessionHasErrors('players'); // 同じ人が2回
+        $bad([$ok, ['id' => 999999, 'rounds' => 7, 'remaining_points' => 0]])->assertSessionHasErrors('players');
+        $bad([$ok, ['id' => $staff->id, 'rounds' => 7, 'remaining_points' => 0]])->assertSessionHasErrors('players'); // スタッフには記録できない
+        $bad([$ok, ['id' => [$hanako->id], 'rounds' => 7, 'remaining_points' => 0]])->assertSessionHasErrors('players');
+        $bad([$ok, ['id' => '1e3', 'rounds' => 7, 'remaining_points' => 0]])->assertSessionHasErrors('players');
+        $bad([$ok, 'x'])->assertSessionHasErrors('players');
+        $bad([$ok, ['id' => $hanako->id, 'rounds' => ['7'], 'remaining_points' => 0]])->assertSessionHasErrors('players.1.rounds');
+        $bad([$ok, ['id' => $hanako->id, 'rounds' => 7, 'remaining_points' => 302]])->assertSessionHasErrors('players.1.remaining_points');
+        $bad([$ok, ['id' => $hanako->id, 'rounds' => 7]])->assertSessionHasErrors('players.1.remaining_points');
+        $nine = User::factory()->count(9)->create()->map(fn (User $u) => ['id' => $u->id, 'rounds' => 7, 'remaining_points' => 0])->all();
+        $bad($nine)->assertSessionHasErrors('players'); // 9人は多すぎる
+        $this->post('/staff/scores', ['game' => 'x', 'players' => [$ok]])->assertSessionHasErrors('game');
+        $this->post('/staff/scores', ['game' => 301, 'players' => 'x'])->assertSessionHasErrors('players');
+
+        // でたらめな値で戻ってきても、画面はエラーにならない
+        $this->get('/staff/scores')->assertOk();
+        $this->assertSame(0, DartScore::count());
+    }
+
+    public function test_まとめて記録で直前に記録がある人がいれば確認を出してだれの分も保存しない(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $hanako = User::factory()->create(['nickname' => 'はなこ']);
+        $this->actingAs($this->staff());
+        $input = ['game' => 301, 'players' => [
+            ['id' => $taro->id, 'rounds' => 7, 'remaining_points' => 0],
+            ['id' => $hanako->id, 'rounds' => 7, 'remaining_points' => 91],
+        ]];
+
+        // はなこさんだけ、さっき記録した
+        $this->post('/staff/scores', ['player_id' => $hanako->id, 'game' => 301, 'rounds' => 8, 'remaining_points' => 100])->assertSessionHas('status');
+        $this->travel(2)->minutes();
+
+        $this->post('/staff/scores', $input)
+            ->assertRedirect(route('staff.scores.index'))
+            ->assertSessionHas('duplicates.0.player_id', $hanako->id)
+            ->assertSessionMissing('duplicates.1');
+        $this->assertSame(1, DartScore::count());
+
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('はなこ様は、2分前に記録があります。まだ保存していません。')
+            ->assertSee('name="confirm_duplicate_for[]" value="'.$hanako->id.'"', false)
+            ->assertDontSee('たろう様は、');
+
+        // 確認した人と違う人のIDでは省かれない
+        $this->post('/staff/scores', $input + ['confirm_duplicate_for' => [$taro->id]])->assertSessionHas('duplicates');
+        $this->assertSame(1, DartScore::count());
+
+        // 「それでも記録する」→ 2人とも保存される
+        $this->post('/staff/scores', $input + ['confirm_duplicate_for' => [(string) $hanako->id]])->assertSessionHas('status');
+        $this->assertSame(3, DartScore::count());
+
+        // 1人ずつの画面の確認（スカラーで送られてくる）でも通る
+        $this->post('/staff/scores', $input)->assertSessionHas('duplicates');
+        $this->post('/staff/scores', $input + ['confirm_duplicate_for' => [$taro->id, $hanako->id]])->assertSessionHas('status');
+        $this->assertSame(5, DartScore::count());
+    }
+
+    public function test_更新前の1人ずつの画面から送られてきた入力エラーも新しい画面に残る(): void
+    {
+        $taro = User::factory()->create(['nickname' => 'たろう']);
+        $this->actingAs($this->staff());
+
+        $this->from('/staff/scores')
+            ->post('/staff/scores', ['player_id' => $taro->id, 'game' => 301, 'rounds' => 1, 'remaining_points' => 0])
+            ->assertSessionHasErrors('rounds');
+
+        $this->get('/staff/scores')->assertOk()
+            ->assertSee('"id":'.$taro->id.',"nickname":"\u305f\u308d\u3046","rounds":"1","remaining_points":"0"', false);
     }
 
     public function test_時間がたっていれば確認は出ない(): void

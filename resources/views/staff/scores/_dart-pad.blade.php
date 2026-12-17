@@ -2,6 +2,7 @@
     自動で点数を計算できない台のための「ダーツ盤をタップして計算」。
     スタッフが目で見て、刺さったところを画面の盤でタップすると、残りの点数と投げた本数を計算して、
     上の「ラウンド数」「残りの点数」に自動で入れる。動きは resources/js/staff-dart-pad.js。
+    何人かを選んでいるときは、上の「投げている人」で切り替える（1人ずつ別々に計算する）。
     サーバーに送るのは今までと同じ2つの数字だけなので、ここで入れた内訳は保存されない。
 --}}
 <details id="dart-pad" class="group rounded-lg bg-slate-50 ring-1 ring-slate-300">
@@ -11,6 +12,17 @@
     </summary>
 
     <div class="space-y-3 px-3 pb-4">
+        {{-- 投げている人。選んだ人の数だけJSがボタンを作る。押した人の分を計算する --}}
+        <div data-pad="players-area">
+            <p class="text-xs font-bold text-slate-600">投げている人</p>
+            <p data-pad="no-player" class="mt-1 rounded-lg bg-white px-3 py-2 text-sm font-bold text-rose-700 ring-1 ring-slate-300">先に上の「プレイした人」を選んでください。</p>
+            <div data-pad="players" class="mt-1 flex flex-wrap gap-2"></div>
+            <label data-pad="auto-next-area" class="mt-2 hidden items-center gap-2 text-sm font-bold text-slate-700">
+                <input type="checkbox" data-pad="auto-next" class="size-5 accent-[#00c6e1]" checked>
+                ラウンドが終わったら、次の人に自動で切り替える
+            </label>
+        </div>
+
         {{-- いまの状態 --}}
         <div class="grid grid-cols-3 gap-2 text-center">
             <div class="rounded-lg bg-white px-2 py-2 ring-1 ring-slate-300">
@@ -55,13 +67,14 @@
 
         <div class="grid grid-cols-2 gap-2">
             <button type="button" data-pad="undo" class="btn btn-quiet">1投取り消し</button>
-            <button type="button" data-pad="reset" class="btn btn-danger">最初から</button>
+            <button type="button" data-pad="reset" class="btn btn-danger">この人を最初から</button>
         </div>
 
         <ol data-pad="history" class="space-y-1 text-sm text-slate-700" aria-label="ラウンドごとの内訳（新しい順）"></ol>
 
         <p class="text-xs text-slate-500">
-            タップするたびに、上の「ラウンド数」「残りの点数」が自動で書き換わります。押しまちがえたら「1投取り消し」。<br>
+            タップするたびに、上の「ラウンド数」「残りの点数」（いま投げている人の欄）が自動で書き換わります。押しまちがえたら「1投取り消し」（最後に入れた1投を、だれの分でも取り消します）。<br>
+            「最初から」は、いま投げている人の分だけを消します。<br>
             0より下になったら「バースト」（そのラウンドは0点）。<br>
             「ブル全部50点」… 真ん中の内側・外側のどちらに当たっても50点にする設定（ファットブル）。ほかの台の設定に合わせてください。
         </p>

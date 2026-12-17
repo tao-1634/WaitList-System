@@ -16,23 +16,14 @@
                 {{--
                     プレイした人。選び方は「プレイ中の人のボタン」か「会員証QRの読み取り」だけ。
                     名前を手で打てないようにして、打ちまちがいで別の人に記録されるのを防ぐ。
+                    同じ台で一緒に投げた人は、何人でも続けて選べる（まとめて記録する）。
                     動きは resources/js/staff-score.js。
                 --}}
-                <div id="score-player" data-lookup-url="{{ route('staff.scores.player') }}">
+                <div id="score-player" data-lookup-url="{{ route('staff.scores.player') }}" data-initial='@json($selectedPlayers)'>
                     <p class="field-label">プレイした人</p>
-                    <input type="hidden" name="player_id" value="{{ $selectedPlayer?->id }}">
+                    <p class="-mt-1 text-xs text-slate-500">同じ台で一緒に投げた人は、続けて選ぶとまとめて記録できます。もう一度押すと外れます。</p>
 
-                    {{-- 選んだあと --}}
-                    <div id="player-selected" @class(['flex items-center justify-between gap-3 rounded-lg bg-emerald-50 px-4 py-3 ring-2 ring-emerald-500', 'hidden' => ! $selectedPlayer])>
-                        <p class="min-w-0 truncate text-2xl font-black text-emerald-900">
-                            <span id="player-selected-name">{{ $selectedPlayer?->nickname }}</span>
-                            <span class="text-base">様</span>
-                        </p>
-                        <button type="button" id="player-clear" class="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">選び直す</button>
-                    </div>
-
-                    {{-- 選ぶ前 --}}
-                    <div id="player-chooser" @class(['space-y-4', 'hidden' => $selectedPlayer])>
+                    <div class="mt-3 space-y-4">
                         <div>
                             <p class="text-xs font-bold text-slate-600">ダーツをプレイ中の人から選ぶ</p>
                             @if ($candidates->isEmpty())
@@ -41,13 +32,14 @@
                                 <p class="mt-1 text-xs text-slate-500">「記録◯回」は、今回の来店で記録した回数です。黄色は、{{ config('ticket.score_duplicate_minutes') }}分以内に記録がある人です。</p>
                                 <div class="mt-1 flex flex-wrap gap-2">
                                     @foreach ($candidates as $candidate)
-                                        <button type="button"
+                                        <button type="button" aria-pressed="false"
                                             @class([
-                                                'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-base font-bold ring-1',
+                                                'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-base font-bold ring-1 aria-pressed:bg-emerald-600 aria-pressed:text-white aria-pressed:ring-2 aria-pressed:ring-emerald-300',
                                                 'bg-emerald-50 text-emerald-900 ring-emerald-400 hover:bg-emerald-100' => $candidate['playing'],
                                                 'bg-slate-100 text-slate-700 ring-slate-300 hover:bg-slate-200' => ! $candidate['playing'],
                                             ])
                                             data-player-id="{{ $candidate['id'] }}" data-player-name="{{ $candidate['nickname'] }}">
+                                            <span data-check aria-hidden="true" class="hidden">✓</span>
                                             {{ $candidate['nickname'] }}
                                             <span class="text-xs font-normal">{{ $candidate['playing'] ? 'プレイ中' : '退店済み' }}</span>
                                             {{-- 今回の来店で、もう記録したか。直前（数分以内）に記録した人は目立たせる --}}
@@ -76,30 +68,80 @@
                     <p id="player-note" role="status" class="mt-2 text-sm text-slate-600"></p>
                 </div>
 
-                @include('staff.scores._fields', ['score' => null])
+                @include('staff.scores._game', ['score' => null])
+
+                {{--
+                    選んだ人ごとの「ラウンド数」「残りの点数」。選んだ人の数だけ、JSが下のひな形から行を作る。
+                    送る形は players[0][id], players[0][rounds], players[0][remaining_points], players[1][...] …
+                --}}
+                <div id="score-rows-area">
+                    <p class="field-label">ラウンド数と残りの点数</p>
+                    <p id="score-rows-empty" class="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-300">上でプレイした人を選ぶと、ここに入力欄が出ます。</p>
+
+                    {{-- 2人以上のとき：みんな同じラウンド数なら、ここに1回入れると全員の欄に入る --}}
+                    <div id="score-rounds-all" class="mb-3 hidden rounded-lg bg-slate-50 px-3 py-3 ring-1 ring-slate-300">
+                        <label for="rounds-all" class="field-label">全員のラウンド数（同じならここに入れると全員の欄に入ります）</label>
+                        <input id="rounds-all" type="number" inputmode="numeric" min="1" max="333" class="field-input">
+                    </div>
+
+                    <div id="score-rows" class="space-y-3"></div>
+
+                    <template id="score-row-template">
+                        <div data-row class="rounded-lg bg-emerald-50 px-3 py-3 ring-2 ring-emerald-500">
+                            <input type="hidden" data-field="id">
+                            <div class="flex items-center justify-between gap-3">
+                                <p class="min-w-0 truncate text-xl font-black text-emerald-900">
+                                    <span data-row-name></span>
+                                    <span class="text-base">様</span>
+                                    <span data-row-pad-mark class="ml-1 hidden rounded-lg bg-amber-400 px-1.5 py-0.5 align-middle text-xs font-bold text-[#1c2233]">盤タップ中</span>
+                                </p>
+                                <button type="button" data-row-remove class="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">外す</button>
+                            </div>
+                            <div class="mt-2 grid grid-cols-2 gap-3">
+                                <div>
+                                    <label data-label="rounds" class="field-label">ラウンド数</label>
+                                    <input data-field="rounds" type="number" inputmode="numeric" min="1" max="333" required class="field-input">
+                                </div>
+                                <div>
+                                    <label data-label="remaining_points" class="field-label">残りの点数</label>
+                                    <input data-field="remaining_points" type="number" inputmode="numeric" min="0" max="{{ max(array_map(fn ($g) => $g->startPoints(), $games)) }}" required class="field-input">
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <p class="mt-2 text-xs text-slate-500">
+                        ラウンド数と残りの点数は、ダーツマシンに出ている数字を、1人ずつそのまま入力します。上がった人は 0。<br>
+                        獲得した点数（ゲームの点数 − 残り）とPPD（獲得した点数 ÷ 投げた本数）は、自動で計算されます。投げた本数は「ラウンド数 × 3」で数えます。
+                    </p>
+                </div>
 
                 @include('staff.scores._dart-pad')
 
-                @if ($duplicate = session('duplicate'))
+                @if ($duplicates)
                     {{--
-                        同じ人の記録が直前にあったので、まだ保存していない。
-                        別のゲームなら、もう一度押せば保存される（confirm_duplicate_for にその人のIDを入れて送る）。
+                        直前に記録がある人がいたので、まだだれの分も保存していない。
+                        別のゲームなら、もう一度押せば保存される（confirm_duplicate_for[] に確認した人のIDを入れて送る）。
                     --}}
-                    <div role="alert" class="rounded-lg bg-amber-50 px-4 py-4 ring-2 ring-amber-400">
-                        <p class="font-black text-amber-950">
-                            {{ $duplicate['nickname'] }}様は、{{ $duplicate['minutes_ago'] === 0 ? '1分以内' : $duplicate['minutes_ago'].'分前' }}に記録があります。まだ保存していません。
-                        </p>
-                        <p class="mt-1 text-sm text-amber-950">直前の記録（No.{{ $duplicate['score_id'] }}）：{{ $duplicate['summary'] }}</p>
-                        <p class="mt-2 text-sm text-amber-950">
-                            ほかのスタッフが同じゲームを記録していないか、確認してください。別のゲームなら「それでも記録する」を押してください。
+                    <div role="alert" class="space-y-3 rounded-lg bg-amber-50 px-4 py-4 ring-2 ring-amber-400">
+                        @foreach ($duplicates as $duplicate)
+                            <div>
+                                <p class="font-black text-amber-950">
+                                    {{ $duplicate['nickname'] }}様は、{{ $duplicate['minutes_ago'] === 0 ? '1分以内' : $duplicate['minutes_ago'].'分前' }}に記録があります。まだ保存していません。
+                                </p>
+                                <p class="mt-1 text-sm text-amber-950">直前の記録（No.{{ $duplicate['score_id'] }}）：{{ $duplicate['summary'] }}</p>
+                            </div>
+                            <input type="hidden" name="confirm_duplicate_for[]" value="{{ $duplicate['player_id'] }}">
+                        @endforeach
+                        <p class="text-sm text-amber-950">
+                            ほかのスタッフが同じゲームを記録していないか、確認してください。別のゲームなら「それでも記録する」を押してください（選んだ全員の分を保存します）。
                         </p>
                     </div>
-                    <input type="hidden" name="confirm_duplicate_for" value="{{ $duplicate['player_id'] }}">
                     <button type="submit" class="btn btn-primary w-full">それでも記録する</button>
                     {{-- やめるときは、入力した内容ごと消して最初に戻る --}}
                     <a href="{{ route('staff.scores.index') }}" class="btn btn-quiet w-full">記録しないで戻る</a>
                 @else
-                    <button type="submit" class="btn btn-primary w-full">記録する</button>
+                    <button type="submit" data-submit-label class="btn btn-primary w-full">記録する</button>
                 @endif
             </form>
         </section>
