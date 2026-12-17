@@ -129,7 +129,7 @@ class PartySizeTest extends TestCase
 
         $this->get('/staff/board')->assertOk()->assertDontSee(route('staff.reduce', $reservation), false);
         $this->post(route('staff.reduce', $reservation))
-            ->assertSessionHasErrors(['ticket' => '呼び出す前は、人数を減らせません。']);
+            ->assertSessionHasErrors(['ticket' => '呼び出されるまでは、人数を減らせません。']);
         $this->assertSame(2, $reservation->fresh()->party_size);
     }
 
@@ -175,6 +175,75 @@ class PartySizeTest extends TestCase
         $this->post($url)->assertSessionHasErrors(['ticket' => '入店から5分を過ぎたため、人数を減らせません。']);
         $this->assertSame(2, $reservation->fresh()->party_size);
         $this->assertSame(200, $reservation->fresh()->entry_fee);
+    }
+
+    // ---- 組の全員が登録しないと入店できない（ticket.require_companions） ----
+
+    public function test_全員が登録するまでは照合しても入店できない(): void
+    {
+        config(['ticket.require_companions' => true]);
+        $reservation = $this->ticket(3);
+        $this->service->join(User::factory()->create(['nickname' => 'どうこう']), $reservation);
+        $this->service->callNext(GameType::Darts);
+
+        // 代表者のマイページに、足りない人数が出る
+        $this->actingAs($reservation->user)->get('/dashboard')->assertOk()
+            ->assertSee('あと1名の登録が必要です。組の全員が登録するまで、入店できません。');
+
+        // 店舗画面にも出る
+        $this->actingAsStaff();
+        $this->get('/staff/board')->assertOk()->assertSee('全員が登録するまで入店できません');
+
+        // 照合しても入店にならない（呼び出し中のまま）
+        $this->postJson('/staff/checkin', ['code' => $reservation->user->qr_token])
+            ->assertStatus(422)
+            ->assertJson(['ok' => false, 'message' => '同行者の登録が済んでいません（3名のうち2名が登録済み）。同じ組の方に、代表者のスマホの同行者用QRコードを読み取ってもらってください。来ていない方の分は、店舗画面の「人数を1人減らす」を押してください。']);
+        $this->assertSame(ReservationStatus::Calling, $reservation->fresh()->status);
+
+        // 来ていない1人の分を減らすと、入店できる。料金は2名分
+        $this->post(route('staff.reduce', $reservation))->assertSessionHasNoErrors();
+        $this->postJson('/staff/checkin', ['code' => $reservation->user->qr_token])->assertOk()->assertJson(['result' => 'entered']);
+        $fresh = $reservation->fresh();
+        $this->assertSame(ReservationStatus::Entering, $fresh->status);
+        $this->assertSame(200, $fresh->entry_fee);
+    }
+
+    public function test_到着済みのあとで同行者が外れたら入店させるも断る(): void
+    {
+        config(['ticket.require_companions' => true, 'ticket.tables.darts' => 2]);
+        $playing = $this->ticket(1, 'さきのひと');
+        $reservation = $this->ticket(2);
+        $this->service->join($companion = User::factory()->create(['nickname' => 'どうこう']), $reservation);
+        $this->service->callNext(GameType::Darts);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($playing->user->qr_token);
+        config(['ticket.tables.darts' => 1]);
+        $this->service->checkIn($reservation->user->qr_token); // 全員登録済み。満台なので到着済み
+        $this->assertSame(ReservationStatus::Arrived, $reservation->fresh()->status);
+
+        // 代表者が同行者を外した（到着済みのあいだは外せる）
+        $this->service->removeCompanion($reservation->user, $companion);
+        $this->service->checkOut($playing);
+
+        $this->actingAsStaff();
+        $this->post(route('staff.enter', $reservation))->assertSessionHasErrors('ticket');
+        $this->assertSame(ReservationStatus::Arrived, $reservation->fresh()->status);
+
+        $this->post(route('staff.reduce', $reservation))->assertSessionHasNoErrors();
+        $this->post(route('staff.enter', $reservation))->assertSessionHasNoErrors();
+        $this->assertSame(100, $reservation->fresh()->entry_fee);
+    }
+
+    public function test_設定を切ると登録なしでも入店できる(): void
+    {
+        config(['ticket.require_companions' => false]);
+        $reservation = $this->ticket(3);
+        $this->service->callNext(GameType::Darts);
+
+        $this->service->checkIn($reservation->user->qr_token);
+        $this->assertSame(ReservationStatus::Entering, $reservation->fresh()->status);
+
+        $this->actingAs($reservation->user)->get('/dashboard')->assertDontSee('登録が必要です');
     }
 
     public function test_スタッフ以外は人数を減らせない(): void

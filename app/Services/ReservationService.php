@@ -219,6 +219,7 @@ class ReservationService
             }
 
             $this->ensureNotPlayingElsewhere($reservation);
+            $this->ensureAllRegistered($reservation);
 
             return $this->admit($reservation, $lane);
         }, self::ATTEMPTS);
@@ -241,6 +242,7 @@ class ReservationService
             }
 
             $this->ensureNotPlayingElsewhere($fresh);
+            $this->ensureAllRegistered($fresh);
 
             $this->admit($fresh, $lane);
 
@@ -443,8 +445,9 @@ class ReservationService
                 throw new TicketException('同行者として参加している組はありません。');
             }
 
-            if ($group->status === ReservationStatus::Entering) {
-                throw new TicketException('プレイ中は、組から抜けられません。');
+            // 抜けられるのは、呼び出し中・到着済み・入店から5分以内だけ（代表者が外すときと同じ）
+            if ($reason = $group->companionRemovalBlockedReason('組から抜けられません')) {
+                throw new TicketException($reason);
             }
 
             $group->companions()->detach($user);
@@ -469,10 +472,12 @@ class ReservationService
                 ->lockForUpdate()
                 ->first();
 
-            // 入店したあと（プレイ中）は、代表者は外せない（同行者が自分で抜けられないのと同じ）。
-            // 途中で帰る人がいるときは、スタッフが店舗画面の「退店」で外す（checkOutMember）。
-            if ($reservation?->status === ReservationStatus::Entering) {
-                throw new TicketException('入店したあとは、同行者を外せません。途中で帰る方がいるときは、スタッフにお声がけください。');
+            // 外せるのは、呼び出し中・到着済み・入店から5分以内だけ（Reservation::companionRemovalBlockedReason）。
+            // それより後に途中で帰る人がいるときは、スタッフが店舗画面の「退店」で外す（checkOutMember）。
+            if ($reservation !== null && ($reason = $reservation->companionRemovalBlockedReason())) {
+                throw new TicketException($reservation->status === ReservationStatus::Entering
+                    ? "{$reason}途中で帰る方がいるときは、スタッフにお声がけください。"
+                    : $reason);
             }
 
             return $this->detachCompanion($reservation, $companion);
@@ -1011,6 +1016,28 @@ class ReservationService
     /**
      * その状態の整理券では入店できない理由。入店できる状態（呼び出し中・到着済み）なら null。
      */
+    /**
+     * 入店できるのは、組の全員（券の人数分）が登録済みのときだけ（代表者＋同行者 ＝ 人数）。
+     * 来ていない人の分は、店舗画面の「人数を1人減らす」で人数を直してから入店する。
+     * こうしておくと、券の人数＝実際に来た人数になり、料金・スコア記録がずれない。
+     */
+    private function ensureAllRegistered(Reservation $reservation): void
+    {
+        if (! config('ticket.require_companions')) {
+            return;
+        }
+
+        $missing = $reservation->unregisteredCount();
+
+        if ($missing > 0) {
+            $registered = $reservation->party_size - $missing;
+
+            throw new TicketException("同行者の登録が済んでいません（{$reservation->party_size}名のうち{$registered}名が登録済み）。"
+                .'同じ組の方に、代表者のスマホの同行者用QRコードを読み取ってもらってください。'
+                .'来ていない方の分は、店舗画面の「人数を1人減らす」を押してください。');
+        }
+    }
+
     private function checkInBlockedReason(ReservationStatus $status): ?string
     {
         return match ($status) {

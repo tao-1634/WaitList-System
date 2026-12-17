@@ -76,14 +76,45 @@ class Reservation extends Model
             return '延長したあとは、人数を減らせません。';
         }
 
+        return $this->editWindowBlockedReason('人数を減らせません');
+    }
+
+    /**
+     * 同行者を組から外せない理由（代表者が「外す」、同行者が自分で「抜ける」）。外せるときは null。
+     * 外せるのは、入店から REDUCE_PARTY_MINUTES 分以内まで（それより後は外せない）。
+     * 順番待ちのあいだも外せる（まちがえて参加した人が、呼ばれるまで自分の整理券を受け取れなくならないように）。
+     * スタッフが店舗画面で組の1人を「退店」にする操作（先に帰った人）は、ここでは制限しない。
+     *
+     * @param  string  $action  理由の文の後ろ（例：「同行者を外せません」）
+     */
+    public function companionRemovalBlockedReason(string $action = '同行者を外せません'): ?string
+    {
+        if ($this->status === ReservationStatus::Reserved) {
+            return null;
+        }
+
+        return $this->editWindowBlockedReason($action);
+    }
+
+    /**
+     * 組の人数・顔ぶれを変えられる時間（呼び出し中・到着済み・入店から5分以内）かどうか。変えられないときは理由。
+     */
+    private function editWindowBlockedReason(string $action): ?string
+    {
         return match ($this->status) {
             ReservationStatus::Calling, ReservationStatus::Arrived => null,
             ReservationStatus::Entering => $this->reducePartyDeadline()?->isFuture()
                 ? null
-                : '入店から'.self::REDUCE_PARTY_MINUTES.'分を過ぎたため、人数を減らせません。',
-            ReservationStatus::Reserved => '呼び出す前は、人数を減らせません。',
+                : '入店から'.self::REDUCE_PARTY_MINUTES."分を過ぎたため、{$action}。",
+            ReservationStatus::Reserved => "呼び出されるまでは、{$action}。",
             default => '終わった整理券です。',
         };
+    }
+
+    /** 組の人数のうち、同行者登録していない人数（代表者と登録済みの同行者を除いた分） */
+    public function unregisteredCount(): int
+    {
+        return max(0, $this->party_size - 1 - $this->companions->count());
     }
 
     /** 入店済みの組が「人数を1人減らす」を使える期限（入店日時 ＋ 5分）。入店前は null。 */

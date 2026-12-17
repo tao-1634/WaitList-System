@@ -337,8 +337,9 @@ class CompanionTest extends TestCase
         $this->assertTrue($reservation->fresh()->companions->contains($companion));
     }
 
-    public function test_入店したあとは代表者が同行者を外せない(): void
+    public function test_入店から5分を過ぎたら代表者は同行者を外せない(): void
     {
+        $this->freezeTime();
         $reservation = $this->ticket(3);
         $this->service->join($companion = User::factory()->create(['nickname' => 'どうこう']), $reservation);
         $removeUrl = route('companions.remove', $companion);
@@ -349,10 +350,15 @@ class CompanionTest extends TestCase
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($reservation->user->qr_token);
 
-        // 入店したあとは「外す」を出さない。通信を直接送っても、サーバー側で断る
+        // 入店から5分以内は、まだ「外す」が出る
+        $this->travel(4)->minutes();
+        $this->get('/dashboard')->assertOk()->assertSee($removeUrl, false);
+
+        // 5分を過ぎたら「外す」を出さない。通信を直接送っても、サーバー側で断る
+        $this->travel(1)->minutes();
         $this->get('/dashboard')->assertOk()->assertSee('どうこう様')->assertDontSee($removeUrl, false);
         $this->delete($removeUrl)->assertSessionHasErrors([
-            'ticket' => '入店したあとは、同行者を外せません。途中で帰る方がいるときは、スタッフにお声がけください。',
+            'ticket' => '入店から5分を過ぎたため、同行者を外せません。途中で帰る方がいるときは、スタッフにお声がけください。',
         ]);
         $this->assertTrue($reservation->fresh()->companions->contains($companion));
 
@@ -547,8 +553,9 @@ class CompanionTest extends TestCase
 
     // ---- 抜ける・外す ----
 
-    public function test_同行者は自分で抜けられるがプレイ中は抜けられない(): void
+    public function test_同行者は自分で抜けられるが入店から5分を過ぎたら抜けられない(): void
     {
+        $this->freezeTime();
         $reservation = $this->ticket(3);
         $companion = User::factory()->create();
         $this->service->join($companion, $reservation);
@@ -558,12 +565,17 @@ class CompanionTest extends TestCase
         $this->assertNull($companion->currentTicket());
         $this->post('/companions/leave', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
 
-        // プレイ中
+        // プレイ中。入店から5分以内は、まだ抜けられる（ボタンが出る）
         $this->service->join($companion, $reservation);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($reservation->user->qr_token);
-        $this->get('/dashboard')->assertOk()->assertSee('プレイ中です')->assertDontSee('この組から抜ける');
-        $this->post('/companions/leave', ['game_type' => 'darts'])->assertSessionHasErrors('ticket');
+        $this->get('/dashboard')->assertOk()->assertSee('プレイ中です')->assertSee('この組から抜ける');
+
+        // 5分を過ぎたら抜けられない
+        $this->travel(5)->minutes();
+        $this->get('/dashboard')->assertOk()->assertDontSee('この組から抜ける');
+        $this->post('/companions/leave', ['game_type' => 'darts'])
+            ->assertSessionHasErrors(['ticket' => '入店から5分を過ぎたため、組から抜けられません。']);
         $this->assertTrue($reservation->companions()->whereKey($companion->id)->exists());
     }
 

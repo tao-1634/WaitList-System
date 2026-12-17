@@ -82,8 +82,8 @@
                     @endif
                 @else
                     <p class="ticket-status-message">入店のときは、あなたの会員証QRでも、代表の{{ $ticket->user->nickname }}様の会員証QRでも照合できます。</p>
-                    {{-- まちがえて参加したときに抜けられる。プレイ中は抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
-                    @if ($ticket->status !== ReservationStatus::Entering)
+                    {{-- まちがえて参加したときに抜けられる。入店から5分を過ぎたら抜けられない（サーバー側の ReservationService::leave でも同じ判定） --}}
+                    @if ($ticket->companionRemovalBlockedReason() === null)
                         <form method="POST" action="{{ route('companions.leave') }}" class="mt-4"
                             onsubmit="return confirm('この組から抜けます。よろしいですか？');">
                             @csrf
@@ -148,6 +148,14 @@
                         @endif
                     @endif
 
+                    {{-- 全員の登録が入店の条件（config ticket.require_companions）。入店する前だけ、足りない人数を知らせる --}}
+                    @if (config('ticket.require_companions') && $ticket->status !== ReservationStatus::Entering && ($missing = $ticket->unregisteredCount()) > 0)
+                        <p class="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+                            あと{{ $missing }}名の登録が必要です。組の全員が登録するまで、入店できません。<br>
+                            <span class="font-normal">来られなくなった方がいるときは、入店のときにスタッフに伝えてください。</span>
+                        </p>
+                    @endif
+
                     <h3 class="mt-5 text-sm font-bold text-slate-700">
                         登録済みの同行者（{{ $ticket->companions->count() }} / {{ $ticket->companionLimit() }}人）
                     </h3>
@@ -157,9 +165,9 @@
                                 <span class="min-w-0 truncate font-bold">{{ $companion->nickname }}様</span>
                                 {{--
                                     知らない人が参加してしまったときなどに外せる。外すと、上のQRコードは新しいものに変わる。
-                                    入店したあと（プレイ中）は外せない（サーバー側の ReservationService::removeCompanion でも同じ判定）
+                                    入店から5分を過ぎたら外せない（サーバー側の ReservationService::removeCompanion でも同じ判定）
                                 --}}
-                                @if ($ticket->status !== ReservationStatus::Entering)
+                                @if ($ticket->companionRemovalBlockedReason() === null)
                                 <form method="POST" action="{{ route('companions.remove', $companion) }}" class="shrink-0"
                                     {{--
                                         @js は、JavaScript の文字列として安全な形に変換する。

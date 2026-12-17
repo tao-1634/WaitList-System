@@ -70,6 +70,11 @@ return [
     // 使える値は 301 / 501（App\Enums\DartsGame）。501 の過去の記録は、そのまま残る。
     'darts_games' => array_values(array_filter(array_map('trim', explode(',', (string) env('TICKET_DARTS_GAMES', '301'))))),
 
+    // 入店できるのは、組の全員（券の人数分）が登録済みのときだけにする（代表者＋同行者 ＝ 人数）。
+    // 来ていない人の分は、店舗画面の「人数を1人減らす」で人数を直してから入店する。
+    // 当日に困ったときは .env に TICKET_REQUIRE_COMPANIONS=false と書けば、前の動き（登録なしでも入店できる）に戻せる。
+    'require_companions' => (bool) env('TICKET_REQUIRE_COMPANIONS', true),
+
     // 呼び出してからこの分数を過ぎても来店がなければ、不在（absence）にする
     'call_timeout_minutes' => 30,
 

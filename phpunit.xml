@@ -27,6 +27,8 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TICKET_RECEPTION_ALWAYS_OPEN" value="true"/>
+        <!-- 同行者の全員登録を入店の条件にする設定。ほかのテストを短く保つため切っておき、確かめるテスト（PartySizeTest）だけで入れる -->
+        <env name="TICKET_REQUIRE_COMPANIONS" value="false"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

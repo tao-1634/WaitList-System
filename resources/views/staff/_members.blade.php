@@ -66,7 +66,13 @@
         {{-- 人数のうち、同行者登録していない人。券の人数より少なく来たときは「人数を1人減らす」で直す（入店済みなら料金も人数分に変わる） --}}
         @if ($unregistered > 0)
             <li class="flex min-h-15 items-center justify-between gap-4 rounded-lg bg-slate-50 py-2 pl-4 pr-2 ring-1 ring-slate-200">
-                <span class="min-w-0 text-sm text-slate-600">ほか <span class="font-bold text-slate-900">{{ $unregistered }}名</span>（同行者登録なし）</span>
+                <span class="min-w-0 text-sm text-slate-600">
+                    ほか <span class="font-bold text-slate-900">{{ $unregistered }}名</span>（同行者登録なし）
+                    {{-- 全員の登録が入店の条件（config ticket.require_companions）。入店前の組にだけ出す --}}
+                    @if (config('ticket.require_companions') && in_array($reservation->status, [\App\Enums\ReservationStatus::Calling, \App\Enums\ReservationStatus::Arrived], true))
+                        <span class="mt-0.5 block font-bold text-amber-900">⚠ 全員が登録するまで入店できません。来ていない方の分は「人数を1人減らす」</span>
+                    @endif
+                </span>
                 {{-- 呼び出し中・到着済み・入店から5分以内（延長前）だけボタンを出す。押しまちがいを防ぐため --}}
                 @if ($reservation->reducePartyBlockedReason() === null)
                     @php
