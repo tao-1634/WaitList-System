@@ -97,6 +97,19 @@ class QueueController extends Controller
     }
 
     /**
+     * 組の人数を1人減らす（券の人数より少なく来たとき）。入店済みなら、入店料金も計算し直す。
+     */
+    public function reduceParty(Reservation $reservation): RedirectResponse
+    {
+        return $this->run(function () use ($reservation) {
+            $after = $this->reservations->reduceParty($reservation);
+            $fee = $after->entry_fee !== null ? "料金は {$after->entry_fee}円（{$after->party_size}名分）です。" : '';
+
+            return "{$after->id}番の人数を{$after->party_size}名にしました。{$fee}";
+        });
+    }
+
+    /**
      * 組の1人だけを退店にする（来ていない人・先に帰った人がいるとき）。
      * 代表者のときは、いちばん先に参加した同行者が新しい代表者になる。
      */

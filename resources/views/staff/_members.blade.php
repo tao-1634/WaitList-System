@@ -12,6 +12,9 @@
 
     1人だけのグループ（同行者がいない）は、組全体の「退店」「不在」を使うので、ここにはボタンを出さない。
 
+    券の人数より少なく来たとき（例：2名で受け取って1人で来た）は、「ほか ○名（同行者登録なし）」の行の「人数を1人減らす」で直す。
+    入店済みなら入店料金も人数分に計算し直す。延長したあとは減らせない。
+
     タブレットで押しやすいように、1人ずつ1行にして、ボタンは指で押せる大きさ（高さ44px以上）にしている。
     組全体の「退店」（緑のボタン）とまちがえないように、こちらは白地に緑の枠のボタンにしている。
 --}}
@@ -20,6 +23,8 @@
     $canSplit = $reservation->companions->isNotEmpty();
     // 代表者が退店したときに、新しい代表者になる人（いちばん先に参加した同行者）
     $successor = $reservation->companions->first();
+    // 組の人数のうち、同行者登録していない人数（代表者と登録済みの同行者を除いた分）
+    $unregistered = max(0, $reservation->party_size - 1 - $reservation->companions->count());
 @endphp
 
 {{-- 上の組の情報と区切るために、線と余白を入れる --}}
@@ -58,5 +63,24 @@
                 @endif
             </li>
         @endforeach
+        {{-- 人数のうち、同行者登録していない人。券の人数より少なく来たときは「人数を1人減らす」で直す（入店済みなら料金も人数分に変わる） --}}
+        @if ($unregistered > 0)
+            <li class="flex min-h-15 items-center justify-between gap-4 rounded-lg bg-slate-50 py-2 pl-4 pr-2 ring-1 ring-slate-200">
+                <span class="min-w-0 text-sm text-slate-600">ほか <span class="font-bold text-slate-900">{{ $unregistered }}名</span>（同行者登録なし）</span>
+                @unless ($reservation->extended_at)
+                    @php
+                        $reduceConfirm = "{$reservation->id}番の人数を {$reservation->party_size}名 → " . ($reservation->party_size - 1) . '名にします。'
+                            . ($reservation->entry_fee !== null ? '入店料金も人数分に計算し直します。' : '')
+                            . 'よろしいですか？';
+                    @endphp
+                    <form method="POST" action="{{ route('staff.reduce', $reservation) }}" class="shrink-0"
+                        onsubmit="return confirm(@js($reduceConfirm));">
+                        @csrf
+                        <button type="submit"
+                            class="btn min-h-11 bg-white px-4 text-sm text-slate-800 ring-2 ring-slate-400 hover:bg-slate-100">人数を1人減らす</button>
+                    </form>
+                @endunless
+            </li>
+        @endif
     </ul>
 </div>

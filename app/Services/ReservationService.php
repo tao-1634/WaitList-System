@@ -531,6 +531,54 @@ class ReservationService
     }
 
     /**
+     * 組の人数を1人減らす。店舗画面の「人数を1人減らす」ボタン用。
+     * 例：2名で整理券を受け取ったが、実際には1人で来たとき（来なかった人が同行者登録していないとき）。
+     *
+     *   - 終わっていない整理券なら、どの状態でも使える（スキャンでそのまま入店になったあとも直せる）
+     *   - 減らせるのは、同行者登録していない分だけ（下限は 代表者1人＋登録済みの同行者数）。
+     *     登録済みの人が来ていないときは、その人の「退店」を使う
+     *   - 入店済みなら、記録した入店料金も新しい人数で計算し直す（集金する前の訂正として使う）
+     *   - 延長したあとは減らせない（延長料金はもう受け取っているため）
+     */
+    public function reduceParty(Reservation $reservation): Reservation
+    {
+        return DB::transaction(function () use ($reservation) {
+            // 画面に出ていた情報は古いかもしれないので、ロックを取ってDBから読み直す（2台の端末で同時に押しても、1人ずつ減る）
+            $fresh = Reservation::query()
+                ->whereNotNull('active_user_id')
+                ->lockForUpdate()
+                ->find($reservation->getKey());
+
+            if ($fresh === null) {
+                throw new TicketException('終わった整理券です。');
+            }
+
+            if ($fresh->extended_at !== null) {
+                throw new TicketException('延長したあとは、人数を減らせません。');
+            }
+
+            $registered = $fresh->companions()->count();
+
+            if ($fresh->party_size - 1 < 1 + $registered) {
+                throw new TicketException($registered > 0
+                    ? 'これ以上は減らせません。登録済みの方が来ていないときは、その方の「退店」を押してください。'
+                    : 'これ以上は減らせません（1名の組です）。');
+            }
+
+            $fresh->party_size -= 1;
+
+            // 入店済み（料金を記録済み）なら、新しい人数で計算し直す
+            if ($fresh->entry_fee !== null) {
+                $fresh->entry_fee = $fresh->entryFeeQuote();
+            }
+
+            $fresh->save();
+
+            return $fresh;
+        });
+    }
+
+    /**
      * 途中退店があったことを記録する（最初の1回の日時を残す）。
      * これ以降、この整理券には同行者を追加できない（joinBlockedReason を参照）。
      */
