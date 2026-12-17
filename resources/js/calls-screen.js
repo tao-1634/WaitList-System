@@ -3,7 +3,7 @@
 //   - data-interval 秒おきに、いま呼び出し中の番号（JSON）を取りに行って、ゲームごとの番号を作り直す
 //   - 前の表示になかった番号（新しく呼んだ番号）を、しばらく光らせて、「ピンポーン」と鳴らす
 //   - 音は「タップして音をオン」を押してから。iPad の Safari などは、画面を1回触らないと音を出せない（自動再生の制限）
-//     音はファイルを使わず、Web Audio API でその場で作る
+//     音は public/sounds/call-chime.mp3（チャイム）。読み込めなかったときだけ、Web Audio API で作ったピンポーンを鳴らす
 //   - つながらないときは、前の番号を出したまま、下にお知らせを出す
 //   - 画面が暗くならないようにする（Wake Lock）。全画面にできる端末では「全画面にする」ボタンを出す
 //
@@ -155,6 +155,26 @@ function setupSound(button) {
     }
 
     let context = null;
+    // チャイムのmp3。ページを開いたらすぐ読み込んでおき（ファイルの中身）、音をオンにしたときに音の形に直す
+    const file = button.dataset.src
+        ? fetch(button.dataset.src).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null)
+        : Promise.resolve(null);
+    let buffer = null;
+
+    async function loadBuffer() {
+        if (buffer || !context) return;
+        const data = await file;
+        if (!data) return;
+        try {
+            // 古い Safari は Promise を返さないので、コールバックでも受け取る。同じデータは1回しか直せないので slice で写す
+            buffer = await new Promise((resolve, reject) => {
+                const result = context.decodeAudioData(data.slice(0), resolve, reject);
+                result?.then?.(resolve, reject);
+            });
+        } catch {
+            buffer = null; // 直せないときは、作った音で鳴らす
+        }
+    }
 
     function render() {
         const on = context?.state === 'running';
@@ -179,6 +199,13 @@ function setupSound(button) {
 
     function chime() {
         if (context?.state !== 'running') return;
+        if (buffer) {
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(context.destination);
+            source.start();
+            return;
+        }
         const t = context.currentTime + 0.05;
         // 「ピン・ポーン」を2回（外はにぎやかなので、1回だと聞き逃しやすい）
         for (const offset of [0, 1.4]) {
@@ -205,6 +232,7 @@ function setupSound(button) {
             context.addEventListener('statechange', render);
         }
         await resume();
+        await loadBuffer();
         chime();
     });
     // どこかをタップしたときも、止まっていた音を戻す

@@ -38,7 +38,7 @@
             <div class="cs-header-side">
                 <div class="cs-buttons">
                     {{-- iPad の Safari は、画面を1回タップしないと音を出せない（自動再生の制限）。当日はまずこれを押す --}}
-                    <button type="button" id="cs-sound" class="cs-sound">🔔 タップして音をオン</button>
+                    <button type="button" id="cs-sound" class="cs-sound" data-src="{{ asset('sounds/call-chime.mp3') }}">🔔 タップして音をオン</button>
                     <button type="button" id="cs-fullscreen" class="cs-fullscreen" hidden>全画面にする</button>
                 </div>
                 <p class="cs-updated">更新 <span id="cs-updated">{{ $data['updated_at'] }}</span></p>
