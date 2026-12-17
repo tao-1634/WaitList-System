@@ -428,3 +428,17 @@
     font-size: 10px;
   }
 }
+
+/* 整理券を受け取る画面：ゲームごとの、いまの待ち（組数・人数） */
+.game-waiting {
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+/* 「3組（6人）待ち」を途中で改行しない（せまい画面では「いま」の後ろで改行する） */
+.game-waiting-count {
+  white-space: nowrap;
+}

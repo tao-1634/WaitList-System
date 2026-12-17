@@ -563,6 +563,39 @@ class ReservationService
     }
 
     /**
+     * いまの順番待ち（ゲームごと）。整理券を受け取る前の人に「いま○組（○人）待ち」と見せるために使う。
+     *
+     * 数えるのは順番待ち（Reserved。保留中も含む）だけ。いま整理券を受け取ると、この組数だけ前に並ぶことになる
+     * （waitingAhead で、自分より大きい番号を数えないのと同じ）。呼び出し中・プレイ中の組は数えない。
+     * 出すのは組数と人数の合計だけで、名前や番号は出さない。
+     *
+     * @param  list<GameType>  $games
+     * @return array<string, array{groups: int, people: int}> キーは GameType の値
+     */
+    public function waitingCounts(array $games): array
+    {
+        $rows = Reservation::query()
+            ->where('status', ReservationStatus::Reserved)
+            ->whereIn('game_type', array_map(fn (GameType $game) => $game->value, $games))
+            ->groupBy('game_type')
+            ->selectRaw('game_type, count(*) as groups_count, coalesce(sum(party_size), 0) as people_count')
+            ->toBase()
+            ->get()
+            ->keyBy('game_type');
+
+        $counts = [];
+        foreach ($games as $game) {
+            $row = $rows->get($game->value);
+            $counts[$game->value] = [
+                'groups' => (int) ($row->groups_count ?? 0),
+                'people' => (int) ($row->people_count ?? 0),
+            ];
+        }
+
+        return $counts;
+    }
+
+    /**
      * 自分より前に待っている組数（同じゲームの中で）。
      * 保留した整理券は、ふつうの順番待ちより前（保留した順）に並ぶ（inCallOrder と同じ並び）。
      */

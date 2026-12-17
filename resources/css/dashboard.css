@@ -351,3 +351,48 @@
     font-size: 9px;
   }
 }
+
+/* マイページの整理券カード：いまの待ち（ゲームごとの組数・人数）。整理券を受け取る前の目安 */
+.waiting-now {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-ui);
+  background: var(--surface-sunken);
+}
+
+.waiting-now-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.waiting-now-title span {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.waiting-now ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting-now li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 14px;
+}
+
+.waiting-now li + li {
+  border-top: 1px solid var(--line);
+}
+
+.waiting-now strong {
+  color: var(--accent);
+  font-weight: 700;
+}

@@ -227,6 +227,21 @@
                     </div>
                 @endif
 
+                {{-- いまの待ち（ゲームごと）。整理券を受け取る前に、混み具合がわかるように。組数と人数だけを出す --}}
+                @if ($waitingCounts)
+                    <div class="waiting-now" aria-label="いまの待ち">
+                        <p class="waiting-now-title">いまの待ち<span>（このページを開いた時点）</span></p>
+                        <ul>
+                            @foreach ($availableGames as $game)
+                                <li>
+                                    <span>{{ $game->label() }}</span>
+                                    <strong>@include('partials.waiting-now', ['counts' => $waitingCounts[$game->value]])</strong>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 @if ($isOpen)
                     <a href="{{ route('reservations.create') }}" class="primary-button dashboard-action">
                         {{ $entries->isEmpty() ? '整理券を受け取る' : "{$availableNames}の整理券を受け取る" }} <span aria-hidden="true">→</span>

@@ -65,6 +65,8 @@ class DashboardController extends Controller
             'user' => $user,
             'entries' => $entries,
             'availableGames' => $availableGames,
+            // まだ受け取れるゲームの、いまの待ち組数・人数（整理券を受け取る前に混み具合がわかるように）
+            'waitingCounts' => $reservations->waitingCounts($availableGames),
             // 整理券に関わっていないときに、直前の結果（退店・キャンセル・不在）を見せる
             'last' => $tickets->isEmpty() ? $user->reservations()->latest('id')->first() : null,
             'qrSvg' => $qr->svg($user),

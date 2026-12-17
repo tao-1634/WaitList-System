@@ -22,7 +22,7 @@ class ReservationController extends Controller
      * マイページには「整理券を受け取る」ボタンだけを置き、押すとこの画面に来る。
      * 2段階にして、まちがえて押してもすぐには発行されず、「戻る」で引き返せるようにしている。
      */
-    public function create(Request $request, ReceptionHours $reception): View|RedirectResponse
+    public function create(Request $request, ReceptionHours $reception, ReservationService $reservations): View|RedirectResponse
     {
         // 整理券は枠（ダーツ／ミニゲーム）ごとに1枚まで。代表者・同行者として関わっている枠のゲームは選べない
         // （同行者として組に参加している人は、そのゲームは代表者の整理券で入店する）
@@ -41,6 +41,8 @@ class ReservationController extends Controller
             'maxPartySize' => max(array_map(fn (GameType $game) => $game->maxPartySize(), $games)),
             'isOpen' => $reception->isOpen(),
             'receptionLabels' => $reception->labels(),
+            // ゲームごとの、いまの待ち組数・人数（選ぶ前に混み具合がわかるように）
+            'waitingCounts' => $reservations->waitingCounts($games),
         ]);
     }
 

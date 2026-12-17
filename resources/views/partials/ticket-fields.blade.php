@@ -21,6 +21,10 @@
                         $game->playMinutes() ? "1回{$game->playMinutes()}分" : null,
                         $game->entryFeePerPerson() ? '1人'.number_format($game->entryFeePerPerson()).'円' : null,
                     ])) }}</span>
+                    {{-- いまの待ち（この画面を開いた時点）。ReservationService::waitingCounts --}}
+                    @isset($waitingCounts[$game->value])
+                        <span class="game-waiting" data-waiting-game="{{ $game->value }}">いま <span class="game-waiting-count">@include('partials.waiting-now', ['counts' => $waitingCounts[$game->value]])</span></span>
+                    @endisset
                 </span>
                 <span class="game-check" aria-hidden="true">✓</span>
             </label>
@@ -30,6 +34,9 @@
         {{-- ミニゲームは種類ごとに順番待ち。整理券は、ミニゲームの中で1枚だけ --}}
         <p class="mt-2 text-sm text-slate-600">ミニゲームは、遊びたい種類を1つ選んでください（ミニゲームの整理券は1人1枚までです）。</p>
     @endif
+    @isset($waitingCounts)
+        <p class="mt-2 text-sm text-slate-600">「いま○組待ち」は、この画面を開いたときの順番待ちの組数です（呼び出し中・プレイ中の組は含みません）。</p>
+    @endisset
 </fieldset>
 
 <div class="people-field" data-party-size>

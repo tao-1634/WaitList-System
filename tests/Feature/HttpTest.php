@@ -108,6 +108,30 @@ class HttpTest extends TestCase
         $this->assertSame(0, Reservation::count());
     }
 
+    public function test_整理券を受け取る前にいまの待ちが見える(): void
+    {
+        $service = app(ReservationService::class);
+        $service->create(User::factory()->create(['nickname' => 'まちびと1']), GameType::Darts, 2);
+        $service->create(User::factory()->create(['nickname' => 'まちびと2']), GameType::Darts, 3);
+
+        $this->actingAs(User::factory()->create());
+
+        // マイページの整理券カード。組数と人数だけで、待っている人の名前は出さない
+        $this->get('/dashboard')->assertOk()
+            ->assertSeeText('いまの待ち')
+            ->assertSeeText('2組（5人）待ち')
+            ->assertSeeText('待ちなし')
+            ->assertDontSee('まちびと1')
+            ->assertDontSee('まちびと2');
+
+        // ゲームと人数を選ぶ画面でも、ゲームごとに出る
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('data-waiting-game="darts"', false)
+            ->assertSeeText('2組（5人）待ち')
+            ->assertSeeText('待ちなし')
+            ->assertDontSee('まちびと1');
+    }
+
     public function test_整理券は2段階で受け取る(): void
     {
         $this->actingAs($user = User::factory()->create());

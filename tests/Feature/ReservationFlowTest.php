@@ -63,6 +63,27 @@ class ReservationFlowTest extends TestCase
         $this->assertSame(0, $this->service->waitingAhead($minigame));
     }
 
+    public function test_受け取る前に見せる待ちはゲームごとの順番待ちの組数と人数(): void
+    {
+        $this->reserve(GameType::Darts, 2);
+        $this->reserve(GameType::Darts, 3);
+        $this->reserve(GameType::Darts, 4);
+        $this->reserve(GameType::Billiards, 4);
+
+        // 呼び出し中になった組は、もう「待ち」に数えない
+        $this->service->callNext(GameType::Darts);
+
+        $this->assertSame([
+            'darts' => ['groups' => 2, 'people' => 7],
+            'billiards' => ['groups' => 1, 'people' => 4],
+            'air_hockey' => ['groups' => 0, 'people' => 0],
+        ], $this->service->waitingCounts([GameType::Darts, GameType::Billiards, GameType::AirHockey]));
+
+        // いま受け取ると、この組数だけ前に並ぶ（waitingAhead と同じ数になる）
+        $next = $this->reserve(GameType::Darts, 1);
+        $this->assertSame(2, $this->service->waitingAhead($next));
+    }
+
     public function test_整理券は1ゲームにつき1枚までで別のゲームなら同時に持てる(): void
     {
         $user = User::factory()->create();
