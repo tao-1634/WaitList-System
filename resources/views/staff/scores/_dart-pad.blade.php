@@ -5,7 +5,7 @@
     何人かを選んでいるときは、上の「投げている人」で切り替える（1人ずつ別々に計算する）。
     サーバーに送るのは今までと同じ2つの数字だけなので、ここで入れた内訳は保存されない。
 --}}
-<details id="dart-pad" class="group rounded-lg bg-slate-50 ring-1 ring-slate-300">
+<details id="dart-pad" class="group rounded-lg bg-slate-50 ring-1 ring-slate-300" data-display-url="{{ route('staff.scores.display') }}">
     <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
         <span>自動で計算できない台：ダーツ盤をタップして計算</span>
         <span aria-hidden="true" class="text-indigo-700 transition group-open:rotate-180">▼</span>
@@ -68,6 +68,27 @@
         <div class="grid grid-cols-2 gap-2">
             <button type="button" data-pad="undo" class="btn btn-quiet">1投取り消し</button>
             <button type="button" data-pad="reset" class="btn btn-danger">この人を最初から</button>
+        </div>
+
+        {{--
+            台の横に置く、点数の表示画面（DartDisplayController）。ここで入れた投げが、数秒おきにそちらに映る。
+            台の横の端末では、スタッフでログインしないで、このQRコード（またはURL）から開く。
+        --}}
+        <div class="rounded-lg bg-white px-3 py-3 ring-1 ring-slate-300">
+            <p class="text-sm font-black text-slate-900">お客さん向けの点数表示（台の横のタブレットなど）</p>
+            <p data-pad="display-status" class="mt-1 text-xs font-bold text-slate-600">ここで入れた投げが、表示の画面に2秒ほどで映ります。</p>
+            <details class="mt-2">
+                <summary class="cursor-pointer text-sm font-bold text-indigo-700">表示の画面を開くQRコード・URL</summary>
+                <div class="mt-2 flex flex-wrap items-center gap-3">
+                    {{-- ライブラリが作ったSVG。中身はこのサイトのURLだけなので、そのまま出力してよい --}}
+                    <div class="w-36 shrink-0 rounded bg-white [&>svg]:h-auto [&>svg]:w-full">{!! $displayQrSvg !!}</div>
+                    <div class="min-w-0 flex-1 space-y-2 text-xs text-slate-600">
+                        <p>台の横の端末のカメラでこのQRコードを読んで開きます（ログインはしません）。開いたら「全画面にする」。</p>
+                        <a href="{{ $displayUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet w-full">この端末で開く</a>
+                        <p>このURLを知っている人は表示を見られます（ニックネームと点数だけ）。SNSなどには載せないでください。</p>
+                    </div>
+                </div>
+            </details>
         </div>
 
         <ol data-pad="history" class="space-y-1 text-sm text-slate-700" aria-label="ラウンドごとの内訳（新しい順）"></ol>

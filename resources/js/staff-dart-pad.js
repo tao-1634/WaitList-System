@@ -6,6 +6,10 @@
 // 何人かをまとめて記録するとき（staff-score.js で何人も選んだとき）は、1人ずつ別々に投げを覚えて計算し、
 // 「投げている人」のボタンで切り替える。ラウンドが終わったら（3投・バースト）、次の人に自動で切り替える（チェックで切れる）。
 // 「1投取り消し」は、だれの分でも、最後に入れた1投を取り消す（自動で切り替わったあとでも戻せるように）。
+//
+// 入れた投げは、電源が入らない台の横に置く「点数の表示画面」にも送る（DartDisplayController。表示だけで、記録はされない）。
+// 送るのは、この盤タップを開いたとき・投げが入っているときだけ（電源の入る台の記録だけをしているときは送らない）。
+// 「記録する」を押したら、表示を消す。
 
 import { drawBoard, hitAt } from './dart-board.js';
 import { MISS, compute, isValidThrow, label } from './dart-count.js';
@@ -32,6 +36,9 @@ if (root) {
     const noPlayer = root.querySelector('[data-pad="no-player"]');
     const autoNextArea = root.querySelector('[data-pad="auto-next-area"]');
     const autoNextBox = root.querySelector('[data-pad="auto-next"]');
+    const displayStatus = root.querySelector('[data-pad="display-status"]');
+    const displayUrl = root.dataset.displayUrl;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
     // 画面を開き直しても（うっかり再読み込みしても）続きから入れられるように、このタブの中だけに覚えておく
     const STORAGE_KEY = 'staff-dart-pad-players';
@@ -44,6 +51,11 @@ if (root) {
     let order = [];
     let target = null; // いま投げている人のID
     let finished = false;
+
+    // 表示画面に最後に送った中身（同じなら送らない）。まだ1回も送っていなければ null
+    let lastSent = null;
+    let displayTimer = null;
+    let retryTimer = null;
 
     load();
     // 1人ずつ入力していたころの保存データ（形が違うので使わない）
@@ -226,6 +238,63 @@ if (root) {
         resetButton.disabled = throws.length === 0;
 
         save();
+        scheduleDisplay();
+    }
+
+    // ---- 台の横の「点数の表示画面」に送る ----
+    function displayState() {
+        return {
+            start: startPoints(),
+            players: players().map((p) => ({ id: Number(p.id), throws: throwsBy[p.id] ?? [] })),
+            current: target === null ? null : Number(target),
+        };
+    }
+
+    function scheduleDisplay() {
+        if (!displayUrl) return;
+        const hasThrows = players().some((p) => throwsBy[p.id]?.length);
+        if (!root.open && !hasThrows && lastSent === null) return;
+        // 続けてタップしたときは、まとめて1回だけ送る
+        clearTimeout(displayTimer);
+        displayTimer = setTimeout(() => sendDisplay(displayState()), 250);
+    }
+
+    async function sendDisplay(state, { keepalive = false } = {}) {
+        const body = JSON.stringify(state);
+        if (body === lastSent) return;
+        lastSent = body;
+        clearTimeout(retryTimer);
+        try {
+            const response = await fetch(displayUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                body,
+                keepalive,
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (displayStatus) {
+                const time = new Date().toLocaleTimeString('ja-JP', { hour12: false });
+                displayStatus.textContent = `表示の画面に送りました（${time}）`;
+                displayStatus.className = 'mt-1 text-xs font-bold text-emerald-700';
+            }
+        } catch {
+            if (keepalive) return;
+            // 次に送るときに、同じ中身でも送り直す。少し待って、もう一度送る
+            if (lastSent === body) lastSent = null;
+            if (displayStatus) {
+                displayStatus.textContent = '表示の画面に送れませんでした（電波・ログイン切れ）。数秒後にもう一度送ります。';
+                displayStatus.className = 'mt-1 text-xs font-bold text-rose-700';
+            }
+            retryTimer = setTimeout(() => {
+                if (lastSent === null) sendDisplay(displayState());
+            }, 3000);
+        }
     }
 
     // ラウンドが終わったら、次の人（上がっていない人）に切り替える
@@ -380,7 +449,13 @@ if (root) {
     form.addEventListener('submit', (event) => {
         // ほかの処理（プレイした人を選んでいないなど）で送信が止められたときは、消さない
         setTimeout(() => {
-            if (!event.defaultPrevented) sessionStorage.removeItem(STORAGE_KEY);
+            if (event.defaultPrevented) return;
+            sessionStorage.removeItem(STORAGE_KEY);
+            // 台の横の表示も消す（ページを移る途中でも届くように keepalive で送る）
+            if (lastSent !== null) {
+                clearTimeout(displayTimer);
+                sendDisplay({ start: startPoints(), players: [], current: null }, { keepalive: true });
+            }
         });
     });
 

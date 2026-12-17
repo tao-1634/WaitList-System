@@ -1,0 +1,255 @@
+/*
+ * 電源が入らないダーツ台の横に置く、点数の表示画面（darts-display.blade.php）。
+ * 投げている人から読めるように、残りの点数をできるだけ大きく出す。
+ * カードの中の文字は、カードの大きさ（cqmin）に合わせて変わるので、人数が増えても1画面に収まる。
+ * 並べ方（何列・何行）は darts-display.js が --cols / --rows で決める。
+ * 色はサイトの紺の地＋シアン。いま投げている人は「呼び出し中」と同じ黄色の太枠。角丸は var(--radius-ui)。
+ */
+.dd-body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(0, 198, 225, 0.14), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(255, 230, 0, 0.08), transparent 40%),
+    var(--bg, #1c2233);
+  color: var(--ink, #f3f5fa);
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.dd-screen {
+  --u: 1vmin;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--u) * 2);
+  height: 100vh;
+  height: 100dvh;
+  padding:
+    max(calc(var(--u) * 2.5), env(safe-area-inset-top))
+    max(calc(var(--u) * 3), env(safe-area-inset-right))
+    max(calc(var(--u) * 2.5), env(safe-area-inset-bottom))
+    max(calc(var(--u) * 3), env(safe-area-inset-left));
+}
+
+.dd-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(var(--u) * 3);
+}
+
+.dd-eyebrow {
+  margin: 0;
+  color: var(--accent, #ffe600);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.dd-title {
+  margin: calc(var(--u) * 0.3) 0 0;
+  font-size: calc(var(--u) * 5);
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-header-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--u) * 1);
+}
+
+.dd-updated {
+  margin: 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dd-updated span {
+  color: var(--ink, #f3f5fa);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-fullscreen {
+  padding: 0.5em 1em;
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface, #303b58);
+  color: var(--ink, #f3f5fa);
+  font: inherit;
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- 人ごとのカード ---- */
+.dd-players {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr));
+  gap: calc(var(--u) * 2);
+  min-height: 0;
+}
+
+.dd-card {
+  container-type: size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqmin;
+  min-width: 0;
+  min-height: 0;
+  padding: 4cqmin;
+  overflow: hidden;
+  border-radius: var(--radius-ui);
+  background: var(--surface, #303b58);
+  opacity: 0.8;
+}
+
+/* いま投げている人。黄色の太枠で目立たせる */
+.dd-card.is-current {
+  background: var(--notice-bg, #262e46);
+  box-shadow: inset 0 0 0 max(4px, 1.6cqmin) #ffd60a;
+  opacity: 1;
+}
+
+.dd-card.is-finished {
+  box-shadow: inset 0 0 0 max(3px, 1.2cqmin) #34d399;
+  opacity: 1;
+}
+
+/* 点数が変わったところを一瞬光らせる */
+.dd-card.is-changed {
+  animation: dd-flash 0.8s ease-out 1;
+}
+
+@keyframes dd-flash {
+  0% { background-color: #3d4a6e; }
+  100% { background-color: var(--notice-bg, #262e46); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-card.is-changed { animation: none; }
+}
+
+.dd-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqmin;
+  max-width: 100%;
+}
+
+.dd-name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 9cqmin;
+  font-weight: 800;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dd-badge {
+  flex: none;
+  padding: 0.15em 0.6em;
+  border-radius: var(--radius-ui);
+  background: #ffd60a;
+  color: #1c2233;
+  font-size: 5.5cqmin;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.dd-remaining {
+  margin: 0;
+  color: var(--primary, #00c6e1);
+  font-family: 'DM Sans', var(--font-sans);
+  font-size: 34cqmin;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+}
+
+.dd-card.is-current .dd-remaining {
+  color: #ffd60a;
+}
+
+.dd-card.is-finished .dd-remaining {
+  color: #34d399;
+}
+
+.dd-meta {
+  margin: 0;
+  color: var(--ink-soft, #dce0ea);
+  font-size: 7cqmin;
+  font-weight: 800;
+}
+
+.dd-card.is-finished .dd-meta {
+  color: #34d399;
+}
+
+.dd-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2cqmin;
+  width: min(100%, 90cqw);
+}
+
+.dd-slot {
+  padding: 0.15em 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface-sunken, #283149);
+  font-size: 8cqmin;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.dd-slot.is-empty {
+  color: var(--muted, #b8c0d4);
+}
+
+.dd-bust {
+  margin: 0;
+  color: var(--danger-text, #ff8f8f);
+  font-size: 6cqmin;
+  font-weight: 800;
+}
+
+.dd-empty {
+  align-self: center;
+  margin: 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 4);
+  font-weight: 700;
+  text-align: center;
+}
+
+.dd-error {
+  margin: 0;
+  padding: calc(var(--u) * 1);
+  border-radius: var(--radius-ui);
+  background: var(--danger-bg, #3f2430);
+  color: var(--danger-text, #ff8f8f);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+  text-align: center;
+}
+
+.dd-players[hidden],
+.dd-empty[hidden],
+.dd-error[hidden],
+.dd-fullscreen[hidden] {
+  display: none;
+}

@@ -7,9 +7,11 @@ use App\Enums\GameType;
 use App\Enums\ReservationStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\DartDisplayController;
 use App\Models\DartScore;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Services\MemberQr;
 use App\Services\RankingService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,9 +35,14 @@ class ScoreController extends Controller
     /** まとめて記録できる人数の上限（ダーツマシン1台で一緒に投げられる人数より多めに） */
     private const MAX_PLAYERS = 8;
 
-    public function index(Request $request): View
+    public function index(Request $request, MemberQr $qr): View
     {
+        // 電源が入らない台の横に置く、点数の表示画面（盤タップの中にURLとQRコードを出す）
+        $displayUrl = DartDisplayController::url();
+
         return view('staff.scores.index', [
+            'displayUrl' => $displayUrl,
+            'displayQrSvg' => $qr->forText($displayUrl),
             'games' => DartsGame::available(),
             'candidates' => $this->candidates(),
             'selectedPlayers' => $this->oldPlayers($request),

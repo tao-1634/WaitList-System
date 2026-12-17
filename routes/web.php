@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\CallScreenController;
 use App\Http\Controllers\CompanionController;
+use App\Http\Controllers\DartDisplayController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RankingController;
 use App\Http\Controllers\ReservationController;
@@ -30,6 +31,14 @@ Route::get('/', function () {
 // データは3秒おき（1台で1分20回）に取りに来る。学校のWi-Fiでは何台も同じIPに見えるので、1分240回（12台ぶん）までにしておく。
 Route::get('/calls', [CallScreenController::class, 'show'])->name('calls.screen');
 Route::get('/calls/data', [CallScreenController::class, 'data'])->middleware('throttle:240,1')->name('calls.data');
+
+// 電源が入らないダーツ台の横に置く、点数の表示画面（閲覧専用）。スタッフが盤タップで入れた投げを、数秒おきに映す。
+// /calls と同じ理由でログインなしにしているが、URLにはスタッフのスコア入力画面にだけ出る署名が要る（DartDisplayController 参照）。
+// データは2秒おき（1台で1分30回）。同じIPに何台か見えても足りるように、1分120回まで。
+Route::middleware('signed:relative')->group(function () {
+    Route::get('/darts/display', [DartDisplayController::class, 'show'])->name('darts.display');
+    Route::get('/darts/display/data', [DartDisplayController::class, 'data'])->middleware('throttle:120,1')->name('darts.display.data');
+});
 
 // ---- 未ログインの人だけ ----
 Route::middleware('guest')->group(function () {
@@ -84,6 +93,8 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     Route::get('/scores', [ScoreController::class, 'index'])->name('scores.index');
     Route::post('/scores', [ScoreController::class, 'store'])->name('scores.store');
     Route::post('/scores/player', [ScoreController::class, 'player'])->name('scores.player');
+    // 盤タップで入れた投げを、台の横の表示画面に送る（表示だけ。記録は「記録する」で保存する）
+    Route::post('/scores/display', [DartDisplayController::class, 'update'])->middleware('throttle:240,1')->name('scores.display');
     Route::get('/scores/{score}/edit', [ScoreController::class, 'edit'])->name('scores.edit');
     Route::put('/scores/{score}', [ScoreController::class, 'update'])->name('scores.update');
     Route::delete('/scores/{score}', [ScoreController::class, 'destroy'])->name('scores.destroy');
