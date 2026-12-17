@@ -25,10 +25,11 @@
 <body @class(['ft-body', 'ft-staff' => request()->routeIs('staff.*')])>
     <div class="page-shell">
         <header class="site-header">
-            <a class="brand" href="{{ route('home') }}" aria-label="{{ \App\Enums\GameType::shopName('・') }}整理券システム">
-                {{-- サイトのアイコンと同じ絵（白い絵だけの画像を、緑の角丸の上にのせる） --}}
+            <a class="brand" href="{{ route('home') }}" aria-label="CLUB★PINPOINT {{ \App\Enums\GameType::shopName('・') }}整理券システム">
+                {{-- サイトのアイコンと同じ絵（紺の絵だけの画像を、水色の角丸の上にのせる） --}}
                 <span class="brand-mark" aria-hidden="true"><img src="{{ asset('brand-mark.png') }}" alt="" width="30" height="30"></span>
-                <span class="brand-name">2-4B<span>{{ \App\Enums\GameType::shopName('・') }}整理券システム</span></span>
+                {{-- 店の名前のロゴ（CLUB★PINPOINT）。読み上げは上の aria-label で行う --}}
+                <span class="brand-name"><img class="brand-logo" src="{{ asset('club-pinpoint.png') }}" alt="" width="240" height="24"><span><span class="brand-class">2-4B ・ </span><span class="brand-chunk">{{ \App\Enums\GameType::shopName('・') }}</span><span class="brand-chunk">整理券システム</span></span></span>
             </a>
 
             @auth
