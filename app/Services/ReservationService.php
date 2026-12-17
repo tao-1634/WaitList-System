@@ -534,7 +534,8 @@ class ReservationService
      * 組の人数を1人減らす。店舗画面の「人数を1人減らす」ボタン用。
      * 例：2名で整理券を受け取ったが、実際には1人で来たとき（来なかった人が同行者登録していないとき）。
      *
-     *   - 終わっていない整理券なら、どの状態でも使える（スキャンでそのまま入店になったあとも直せる）
+     *   - 使えるのは、呼び出し中・到着済み（台待ち）と、入店から5分以内だけ（Reservation::reducePartyBlockedReason）。
+     *     スキャンでそのまま入店になったあとも、集金前に直せるように5分だけ残す。押しまちがいを防ぐため、それより後は使えない
      *   - 減らせるのは、同行者登録していない分だけ（下限は 代表者1人＋登録済みの同行者数）。
      *     登録済みの人が来ていないときは、その人の「退店」を使う
      *   - 入店済みなら、記録した入店料金も新しい人数で計算し直す（集金する前の訂正として使う）
@@ -553,8 +554,9 @@ class ReservationService
                 throw new TicketException('終わった整理券です。');
             }
 
-            if ($fresh->extended_at !== null) {
-                throw new TicketException('延長したあとは、人数を減らせません。');
+            // 呼び出し中・到着済み・入店から5分以内（延長前）だけ。画面のボタンが古くても、ここで必ず確かめる
+            if ($reason = $fresh->reducePartyBlockedReason()) {
+                throw new TicketException($reason);
             }
 
             $registered = $fresh->companions()->count();

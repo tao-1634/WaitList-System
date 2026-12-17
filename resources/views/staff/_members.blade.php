@@ -13,7 +13,7 @@
     1人だけのグループ（同行者がいない）は、組全体の「退店」「不在」を使うので、ここにはボタンを出さない。
 
     券の人数より少なく来たとき（例：2名で受け取って1人で来た）は、「ほか ○名（同行者登録なし）」の行の「人数を1人減らす」で直す。
-    入店済みなら入店料金も人数分に計算し直す。延長したあとは減らせない。
+    入店済みなら入店料金も人数分に計算し直す。押せるのは呼び出し中・到着済み・入店から5分以内だけ（延長したあとも不可）。
 
     タブレットで押しやすいように、1人ずつ1行にして、ボタンは指で押せる大きさ（高さ44px以上）にしている。
     組全体の「退店」（緑のボタン）とまちがえないように、こちらは白地に緑の枠のボタンにしている。
@@ -67,7 +67,8 @@
         @if ($unregistered > 0)
             <li class="flex min-h-15 items-center justify-between gap-4 rounded-lg bg-slate-50 py-2 pl-4 pr-2 ring-1 ring-slate-200">
                 <span class="min-w-0 text-sm text-slate-600">ほか <span class="font-bold text-slate-900">{{ $unregistered }}名</span>（同行者登録なし）</span>
-                @unless ($reservation->extended_at)
+                {{-- 呼び出し中・到着済み・入店から5分以内（延長前）だけボタンを出す。押しまちがいを防ぐため --}}
+                @if ($reservation->reducePartyBlockedReason() === null)
                     @php
                         $reduceConfirm = "{$reservation->id}番の人数を {$reservation->party_size}名 → " . ($reservation->party_size - 1) . '名にします。'
                             . ($reservation->entry_fee !== null ? '入店料金も人数分に計算し直します。' : '')
@@ -78,8 +79,11 @@
                         @csrf
                         <button type="submit"
                             class="btn min-h-11 bg-white px-4 text-sm text-slate-800 ring-2 ring-slate-400 hover:bg-slate-100">人数を1人減らす</button>
+                        @if ($deadline = $reservation->reducePartyDeadline())
+                            <span class="mt-1 block text-center text-xs text-slate-500">{{ $deadline->format('H:i') }}まで</span>
+                        @endif
                     </form>
-                @endunless
+                @endif
             </li>
         @endif
     </ul>

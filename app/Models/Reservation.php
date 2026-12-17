@@ -60,6 +60,38 @@ class Reservation extends Model
         return $this->belongsToMany(User::class, 'reservation_companions')->withTimestamps()->orderByPivot('id');
     }
 
+    /** 入店してから、この分数のあいだだけ「人数を1人減らす」を使える（入店直後の訂正だけにして、押しまちがいを防ぐ） */
+    public const REDUCE_PARTY_MINUTES = 5;
+
+    /**
+     * 店舗画面で「人数を1人減らす」を使えない理由（状態だけで決まるもの）。使えるときは null。
+     * 店舗画面（ボタンを出すか）と、実際に減らす処理（ReservationService::reduceParty）の両方が、同じ判定を使う。
+     *
+     * 使えるのは、呼び出し中・到着済み（台待ち）と、入店から REDUCE_PARTY_MINUTES 分以内（延長前）だけ。
+     * 人数の下限（代表者＋登録済みの同行者）は、ここでは見ない。
+     */
+    public function reducePartyBlockedReason(): ?string
+    {
+        if ($this->extended_at !== null) {
+            return '延長したあとは、人数を減らせません。';
+        }
+
+        return match ($this->status) {
+            ReservationStatus::Calling, ReservationStatus::Arrived => null,
+            ReservationStatus::Entering => $this->reducePartyDeadline()?->isFuture()
+                ? null
+                : '入店から'.self::REDUCE_PARTY_MINUTES.'分を過ぎたため、人数を減らせません。',
+            ReservationStatus::Reserved => '呼び出す前は、人数を減らせません。',
+            default => '終わった整理券です。',
+        };
+    }
+
+    /** 入店済みの組が「人数を1人減らす」を使える期限（入店日時 ＋ 5分）。入店前は null。 */
+    public function reducePartyDeadline(): ?CarbonInterface
+    {
+        return $this->checked_in_at?->copy()->addMinutes(self::REDUCE_PARTY_MINUTES);
+    }
+
     /** 同行者として参加できる人数の上限（代表者を除いた人数） */
     public function companionLimit(): int
     {

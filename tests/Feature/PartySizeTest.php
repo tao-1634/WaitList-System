@@ -103,11 +103,11 @@ class PartySizeTest extends TestCase
         $this->actingAsStaff();
 
         $single = $this->ticket(1, 'ひとり');
+        $this->service->callNext(GameType::Darts);
         $this->post(route('staff.reduce', $single))
             ->assertSessionHasErrors(['ticket' => 'これ以上は減らせません（1名の組です）。']);
 
         $extended = $this->ticket(2, 'えんちょう');
-        $this->service->callNext(GameType::Darts);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($extended->user->qr_token);
         $this->service->extend($extended);
@@ -120,6 +120,61 @@ class PartySizeTest extends TestCase
 
         $this->service->checkOut($extended);
         $this->post(route('staff.reduce', $extended))->assertSessionHasErrors(['ticket' => '終わった整理券です。']);
+    }
+
+    public function test_順番待ちのあいだは減らせずボタンも出ない(): void
+    {
+        $reservation = $this->ticket(2);
+        $this->actingAsStaff();
+
+        $this->get('/staff/board')->assertOk()->assertDontSee(route('staff.reduce', $reservation), false);
+        $this->post(route('staff.reduce', $reservation))
+            ->assertSessionHasErrors(['ticket' => '呼び出す前は、人数を減らせません。']);
+        $this->assertSame(2, $reservation->fresh()->party_size);
+    }
+
+    public function test_到着済みで台を待っているあいだは減らせる(): void
+    {
+        // 2組を呼び出したあと、先の組が入店して満台になる
+        config(['ticket.tables.darts' => 2]);
+        $playing = $this->ticket(1, 'さきのひと');
+        $reservation = $this->ticket(2);
+        $this->service->callNext(GameType::Darts);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($playing->user->qr_token);
+        config(['ticket.tables.darts' => 1]);
+        $this->service->checkIn($reservation->user->qr_token); // 満台なので到着済みになる
+        $this->assertSame(ReservationStatus::Arrived, $reservation->fresh()->status);
+
+        $this->actingAsStaff();
+        $this->get('/staff/board')->assertSee(route('staff.reduce', $reservation), false);
+        $this->post(route('staff.reduce', $reservation))->assertSessionHasNoErrors();
+        $this->assertSame(1, $reservation->fresh()->party_size);
+    }
+
+    public function test_入店から5分を過ぎたら減らせずボタンも出ない(): void
+    {
+        $this->freezeTime();
+        $reservation = $this->ticket(3);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($reservation->user->qr_token);
+        $url = route('staff.reduce', $reservation);
+        $this->actingAsStaff();
+
+        // 入店から4分59秒：まだ押せる。ボタンの下に期限（入店＋5分）が出る
+        $this->travel(299)->seconds();
+        $this->get('/staff/board')->assertSee($url, false)
+            ->assertSee(now()->subSeconds(299)->addMinutes(5)->format('H:i').'まで');
+        $this->post($url)->assertSessionHasNoErrors();
+        $this->assertSame(2, $reservation->fresh()->party_size);
+        $this->assertSame(200, $reservation->fresh()->entry_fee);
+
+        // ちょうど5分：もう押せない（画面にボタンが残っていても、サーバーで断る）
+        $this->travel(1)->seconds();
+        $this->get('/staff/board')->assertSee('同行者登録なし')->assertDontSee($url, false);
+        $this->post($url)->assertSessionHasErrors(['ticket' => '入店から5分を過ぎたため、人数を減らせません。']);
+        $this->assertSame(2, $reservation->fresh()->party_size);
+        $this->assertSame(200, $reservation->fresh()->entry_fee);
     }
 
     public function test_スタッフ以外は人数を減らせない(): void
