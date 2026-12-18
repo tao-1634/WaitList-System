@@ -156,4 +156,28 @@ class TableTest extends TestCase
         $this->actingAs($b->user);
         $this->get('/dashboard')->assertOk()->assertSee('あなたの台：台2');
     }
+
+    public function test_スコア入力のボタンから退店して30分たった人は消える(): void
+    {
+        config(['ticket.score_candidate_after_leave_minutes' => 30]);
+        $playing = $this->enter('ぷれいちゅう');
+        $left = $this->enter('たいてんした');
+        $this->service->checkOut($left);
+        $this->actingAsStaff();
+
+        $button = fn (Reservation $r) => 'data-player-id="'.$r->user_id.'"';
+
+        // 退店して29分：まだ出る
+        $this->travel(29)->minutes();
+        $this->get('/staff/scores')->assertOk()->assertSee($button($playing), false)->assertSee($button($left), false);
+
+        // 退店して30分：消える（プレイ中の人は出たまま）
+        $this->travel(1)->minutes();
+        $this->get('/staff/scores')->assertOk()->assertSee($button($playing), false)->assertDontSee($button($left), false);
+
+        // 0分にすると、退店した人はすぐ出ない
+        $this->travelBack();
+        config(['ticket.score_candidate_after_leave_minutes' => 0]);
+        $this->get('/staff/scores')->assertOk()->assertDontSee($button($left), false);
+    }
 }

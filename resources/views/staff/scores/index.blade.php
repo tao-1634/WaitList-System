@@ -29,7 +29,7 @@
                             @if ($candidates->isEmpty())
                                 <p class="mt-1 text-sm text-slate-500">いまダーツをプレイ中の人はいません。</p>
                             @else
-                                <p class="mt-1 text-xs text-slate-500">「記録◯回」は、今回の来店で記録した回数です。黄色は、{{ config('ticket.score_duplicate_minutes') }}分以内に記録がある人です。</p>
+                                <p class="mt-1 text-xs text-slate-500">「記録◯回」は、今回の来店で記録した回数です。黄色は、{{ config('ticket.score_duplicate_minutes') }}分以内に記録がある人です。退店した人は、退店から{{ config('ticket.score_candidate_after_leave_minutes') }}分たつとここから消えます。</p>
                                 <div class="mt-1 flex flex-wrap gap-2">
                                     @foreach ($candidates as $candidate)
                                         <button type="button" aria-pressed="false"

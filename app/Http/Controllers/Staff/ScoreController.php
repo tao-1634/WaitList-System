@@ -437,6 +437,8 @@ class ScoreController extends Controller
 
     /**
      * 選びやすいように、「いまダーツをプレイ中」「さっき退店した」組の人をボタンで出す。
+     * 退店した組は、退店してから config('ticket.score_candidate_after_leave_minutes') 分たつとボタンから消す
+     * （一覧が長くなって邪魔になるため。消えた人も、会員証QRを読み取れば記録できる）。
      * 代表者のあとに、その組の同行者（同行者用QRコードで参加した人）も並べる。プレイ中の組を先に並べる。
      *
      * それぞれに、今回の来店（入店してから）で記録した回数と、最後に記録した時刻をつける。
@@ -446,10 +448,17 @@ class ScoreController extends Controller
      */
     private function candidates(): Collection
     {
+        $leaveMinutes = max(0, (int) config('ticket.score_candidate_after_leave_minutes'));
+
         $reservations = Reservation::query()
             ->with(['user:id,nickname', 'companions:id,nickname'])
             ->where('game_type', GameType::Darts)
-            ->whereIn('status', [ReservationStatus::Entering, ReservationStatus::Leaving])
+            ->where(fn (Builder $q) => $q
+                ->where('status', ReservationStatus::Entering)
+                // 退店した組は、退店してから決めた分数のあいだだけ出す（退店日時がない古いデータは出さない）
+                ->orWhere(fn (Builder $q) => $q
+                    ->where('status', ReservationStatus::Leaving)
+                    ->where('checked_out_at', '>', now()->subMinutes($leaveMinutes))))
             ->latest('checked_in_at')
             ->limit(12)
             ->get();
