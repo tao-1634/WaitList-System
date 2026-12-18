@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\ReservationService;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -112,6 +113,11 @@ class ScanController extends Controller
      */
     public function checkOut(Reservation $reservation, ReservationService $reservations): JsonResponse
     {
+        // 入店したばかりの組は、照合の画面からは退店にしない（ボタンは出さないが、古い画面から送られてきたときのため）
+        if ($reservation->status === ReservationStatus::Entering && ($until = $this->scanCheckoutAllowedAt($reservation)) !== null) {
+            return response()->json(['ok' => false, 'message' => $this->tooSoonMessage($reservation, $until)], 422);
+        }
+
         try {
             $reservations->checkOut($reservation);
         } catch (TicketException $e) {
@@ -131,9 +137,35 @@ class ScanController extends Controller
     }
 
     /**
+     * 照合の画面から「退店にする」を押せるようになる時刻。もう押せるなら null。
+     * 入店してから config('ticket.scan_checkout_after_minutes') 分は押せない（入店したばかりの組をうっかり退店にしないため）。
+     */
+    private function scanCheckoutAllowedAt(Reservation $reservation): ?CarbonInterface
+    {
+        $minutes = (int) config('ticket.scan_checkout_after_minutes');
+        if ($minutes <= 0 || $reservation->checked_in_at === null) {
+            return null;
+        }
+
+        $until = $reservation->checked_in_at->copy()->addMinutes($minutes);
+
+        return now()->lt($until) ? $until : null;
+    }
+
+    private function tooSoonMessage(Reservation $reservation, CarbonInterface $until): string
+    {
+        $minutes = (int) config('ticket.scan_checkout_after_minutes');
+
+        return "入店したばかりです（{$reservation->checked_in_at->format('H:i')} 入店）。"
+            ."ここからの退店は、入店して{$minutes}分たってから（{$until->format('H:i')}から）押せます。"
+            .'すぐに退店にするときは、店舗画面の「退店」を押してください。';
+    }
+
+    /**
      * 照合できなかった人がプレイ中のとき、ポップアップに出す「退店にする」ボタンの中身。プレイ中でなければ null。
+     * 入店したばかりのときは、ボタンを出さずに（url が null）理由（note）を出す。
      *
-     * @return array{id: int, url: string, label: string}|null
+     * @return array{id: int, url: ?string, label: string, note: ?string}|null
      */
     private function checkoutOffer(?Reservation $playing): ?array
     {
@@ -143,10 +175,13 @@ class ScanController extends Controller
 
         $table = $playing->tableLabel() !== null && $playing->game_type->tables() > 1 ? "・{$playing->tableLabel()}" : '';
 
+        $until = $this->scanCheckoutAllowedAt($playing);
+
         return [
             'id' => $playing->id,
-            'url' => route('staff.scan.checkout', $playing),
+            'url' => $until === null ? route('staff.scan.checkout', $playing) : null,
             'label' => "{$playing->id}番（{$playing->game_type->label()}{$table}・{$playing->party_size}名）をプレイ中です",
+            'note' => $until === null ? null : $this->tooSoonMessage($playing, $until),
         ];
     }
 }

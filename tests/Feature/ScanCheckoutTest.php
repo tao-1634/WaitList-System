@@ -32,6 +32,7 @@ class ScanCheckoutTest extends TestCase
         $ticket = $this->service->create($guest, GameType::Darts, 1);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($guest->qr_token);
+        $this->travel(5)->minutes();
 
         $response = $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
             ->assertStatus(422)
@@ -68,6 +69,7 @@ class ScanCheckoutTest extends TestCase
         $this->service->join($companion = User::factory()->create(), $ticket);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($companion->qr_token);
+        $this->travel(5)->minutes();
 
         $this->postJson('/staff/checkin', ['code' => $companion->qr_token])
             ->assertStatus(422)->assertJsonPath('checkout.id', $ticket->id);
@@ -79,6 +81,7 @@ class ScanCheckoutTest extends TestCase
         $darts = $this->service->create($guest, GameType::Darts, 1);
         $this->service->callNext(GameType::Darts);
         $this->service->checkIn($guest->qr_token);
+        $this->travel(5)->minutes();
 
         $mini = $this->service->create($guest, GameType::Billiards, 1);
         $this->service->callNext(GameType::Billiards);
@@ -92,6 +95,58 @@ class ScanCheckoutTest extends TestCase
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
             ->assertOk()->assertJson(['result' => 'entered']);
         $this->assertSame(ReservationStatus::Entering, $mini->fresh()->status);
+    }
+
+    public function test_入店から5分たつまでは照合の画面から退店にできない(): void
+    {
+        $guest = User::factory()->create();
+        $ticket = $this->service->create($guest, GameType::Darts, 1);
+        $this->service->callNext(GameType::Darts);
+        $this->travelTo(now()->setTime(12, 0));
+        $this->service->checkIn($guest->qr_token);
+
+        // 4分59秒：ボタンは出さず、理由を出す
+        $this->travel(299)->seconds();
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
+            ->assertStatus(422)
+            ->assertJsonPath('checkout.id', $ticket->id)
+            ->assertJsonPath('checkout.url', null)
+            ->assertJsonPath('checkout.note', '入店したばかりです（12:00 入店）。ここからの退店は、入店して5分たってから（12:05から）押せます。すぐに退店にするときは、店舗画面の「退店」を押してください。');
+
+        // 古い画面などから直接送られてきても、退店にしない
+        $this->postJson(route('staff.scan.checkout', $ticket))->assertStatus(422)->assertJson(['ok' => false]);
+        $this->assertSame(ReservationStatus::Entering, $ticket->fresh()->status);
+
+        // 店舗画面の「退店」は、いつでも押せる（ここでは押さずに、5分たつのを待つ）
+        // 5分：ボタンが出て、押せる
+        $this->travel(1)->seconds();
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
+            ->assertStatus(422)->assertJsonPath('checkout.url', route('staff.scan.checkout', $ticket));
+        $this->postJson(route('staff.scan.checkout', $ticket))->assertOk();
+    }
+
+    public function test_店舗画面の退店は入店直後でも押せる(): void
+    {
+        $guest = User::factory()->create();
+        $ticket = $this->service->create($guest, GameType::Darts, 1);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($guest->qr_token);
+
+        $this->post("/staff/reservations/{$ticket->id}/checkout")->assertRedirect();
+        $this->assertSame(ReservationStatus::Leaving, $ticket->fresh()->status);
+    }
+
+    public function test_5分の制限は設定で0にすると外せる(): void
+    {
+        config(['ticket.scan_checkout_after_minutes' => 0]);
+        $guest = User::factory()->create();
+        $ticket = $this->service->create($guest, GameType::Darts, 1);
+        $this->service->callNext(GameType::Darts);
+        $this->service->checkIn($guest->qr_token);
+
+        $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
+            ->assertStatus(422)->assertJsonPath('checkout.url', route('staff.scan.checkout', $ticket));
+        $this->postJson(route('staff.scan.checkout', $ticket))->assertOk();
     }
 
     public function test_プレイ中でなければボタンは出ない(): void

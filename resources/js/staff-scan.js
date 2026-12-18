@@ -178,8 +178,12 @@ if (root) {
             const ok = result.status === 200 && data.ok === true;
 
             // 照合できなかったけれど、プレイ中のお客様だった。その場で退店にできるようにする
-            if (!ok && data.checkout?.url) {
-                show('playing', data.checkout.label, `${data.message ?? ''} プレイが終わったら「退店にする」を押してください。`.trim(), data.checkout.url);
+            // 入店したばかり（data.checkout.url が null）のときは、ボタンを出さずに理由（note）を出す
+            if (!ok && data.checkout) {
+                const detail = data.checkout.url
+                    ? `${data.message ?? ''} プレイが終わったら「退店にする」を押してください。`.trim()
+                    : (data.checkout.note ?? '');
+                show('playing', data.checkout.label, detail, data.checkout.url ?? null);
                 return;
             }
 
