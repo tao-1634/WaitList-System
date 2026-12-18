@@ -89,6 +89,8 @@ Route::middleware(['auth', 'staff'])->prefix('staff')->name('staff.')->group(fun
     // スキャンのためだけの画面（カメラを画面いっぱいに出す。ヘッダーやメニューは出さない）
     Route::get('/scan/full', [ScanController::class, 'full'])->name('scan.full');
     Route::post('/checkin', [ScanController::class, 'store'])->name('checkin');
+    // 照合の画面で、プレイ中のお客様の会員証QRを読んだとき「退店にする」を押す
+    Route::post('/scan/checkout/{reservation}', [ScanController::class, 'checkOut'])->name('scan.checkout');
 
     // ダーツのスコア入力
     Route::get('/scores', [ScoreController::class, 'index'])->name('scores.index');

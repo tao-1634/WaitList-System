@@ -35,16 +35,22 @@ if (root) {
     const dialogMessage = document.getElementById('scan-dialog-message');
     const dialogDetail = document.getElementById('scan-dialog-detail');
     const dialogClose = document.getElementById('scan-dialog-close');
+    const dialogCheckout = document.getElementById('scan-dialog-checkout');
     const sound = setupScanSound(document.getElementById('scan-sound'));
 
     // 結果ごとの見た目。
-    //   entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった
+    //   entered = 入店した、waiting = 満台なので到着だけ記録した、error = 照合できなかった、
+    //   playing = プレイ中のお客様だった（「退店にする」を押せる）、left = 退店にした
     // icon は、SVGの線の形（<path> の d 属性）。
     const styles = {
         entered: { color: 'bg-emerald-600', title: '成功', icon: 'M4 12.5l5.5 5.5L20 7' },
         waiting: { color: 'bg-amber-700', title: '満台', icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2' },
         error: { color: 'bg-rose-600', title: '失敗', icon: 'M6 6l12 12M18 6L6 18' },
+        playing: { color: 'bg-sky-700', title: 'プレイ中', icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM10 8.5l5 3.5l-5 3.5z' },
+        left: { color: 'bg-[#24406b]', title: '退店', icon: 'M4 12.5l5.5 5.5L20 7' },
     };
+    // 鳴らす音（scan-sound.js にあるのは entered / waiting / error の3つ）
+    const sounds = { entered: 'entered', waiting: 'waiting', error: 'error', playing: 'waiting', left: 'entered' };
 
     /** 失敗のポップアップを、自動で閉じるまでの時間（ミリ秒） */
     const ERROR_AUTO_CLOSE = 4000;
@@ -52,15 +58,16 @@ if (root) {
      * ポップアップを閉じたあと、同じQRを無視する時間（ミリ秒）。かざしたままのスマホを読み直さないため。
      * 照合できたあとは長めにする（読み直すと「呼び出し中ではありません」と出て、失敗したように見えるため）。
      */
-    const SAME_CODE_IGNORE = { entered: 10000, waiting: 10000, error: 5000 };
+    const SAME_CODE_IGNORE = { entered: 10000, waiting: 10000, error: 5000, playing: 5000, left: 10000 };
 
     let busy = false;        // 照合の通信中は、次の読み取りを受け付けない
     let lastCode = null;     // 同じQRを連続で読んでしまうのを防ぐ
     let ignoreUntil = 0;
     let lastState = 'error'; // 直前の結果（閉じたあとに無視する時間を決めるために覚えておく）
     let closeTimer = null;
+    let checkoutUrl = null;  // 「退店にする」で送る先（プレイ中のお客様を読んだときだけ）
 
-    function show(state, message, detail = '') {
+    function show(state, message, detail = '', checkout = null) {
         const style = styles[state];
         lastState = state;
 
@@ -71,9 +78,15 @@ if (root) {
         dialogMessage.textContent = message;
         dialogDetail.textContent = detail;
 
+        // 「退店にする」ボタンは、プレイ中のお客様を読んだときだけ出す
+        checkoutUrl = checkout;
+        dialogCheckout.classList.toggle('hidden', !checkout);
+        dialogCheckout.disabled = false;
+        dialogClose.textContent = checkout ? '閉じる（退店にしない）' : 'OK';
+
         clearTimeout(closeTimer);
         if (!dialog.open) dialog.showModal();
-        sound.play(state);
+        sound.play(sounds[state]);
 
         // 失敗のときは、すぐ読み直せるように自動で閉じる。
         // 入店できたとき・満台のときは、スタッフが確かめてから「OK」を押すまで出したままにする。
@@ -83,6 +96,56 @@ if (root) {
     }
 
     dialogClose.addEventListener('click', () => dialog.close());
+
+    // サーバーへ送る（照合・退店のどちらも）。返事は { status, data }。ログインが切れていたら、ページを読み直す。
+    async function post(url, body) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrf,
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(body),
+        });
+
+        if (response.status === 401 || response.status === 419) {
+            location.reload();
+            return null;
+        }
+
+        // サーバーが用意した返事は、200 と 422（理由つき）だけ。
+        // それ以外（500 = サーバーの不具合、429 = 短時間に送りすぎ、など）は、
+        // 中身が英語や内部の情報のことがあるので、そのまま画面に出さない。
+        if (response.status !== 200 && response.status !== 422) {
+            return { status: response.status, data: null };
+        }
+
+        return { status: response.status, data: await response.json() };
+    }
+
+    // 「退店にする」（プレイ中のお客様のQRを読んだとき）
+    dialogCheckout.addEventListener('click', async () => {
+        if (!checkoutUrl || busy) return;
+        busy = true;
+        dialogCheckout.disabled = true;
+        try {
+            const result = await post(checkoutUrl, {});
+            if (!result) return;
+            if (!result.data) {
+                show('error', 'エラーが起きました。店舗画面の「退店」を押してください。');
+            } else if (result.status === 200 && result.data.ok === true) {
+                show('left', result.data.message, result.data.detail ?? '');
+            } else {
+                show('error', result.data.message ?? '退店にできませんでした。');
+            }
+        } catch {
+            show('error', '通信エラーです。もう一度読み取るか、店舗画面の「退店」を押してください。');
+        } finally {
+            busy = false;
+        }
+    });
 
     // 閉じたとき（OKボタン・Escキー・自動で閉じる、のどれでもここを通る）
     dialog.addEventListener('close', () => {
@@ -104,32 +167,22 @@ if (root) {
 
         busy = true;
         try {
-            const response = await fetch(form.action, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': csrf,
-                },
-                credentials: 'same-origin',
-                body: JSON.stringify({ code }),
-            });
-
-            if (response.status === 401 || response.status === 419) {
-                location.reload();
-                return;
-            }
-
-            // サーバーが用意した返事は、200（照合できた）と 422（照合できない理由つき）だけ。
-            // それ以外（500 = サーバーの不具合、429 = 短時間に送りすぎ、など）は、
-            // 中身が英語や内部の情報のことがあるので、そのまま画面に出さない。
-            if (response.status !== 200 && response.status !== 422) {
+            const result = await post(form.action, { code });
+            if (!result) return;
+            if (!result.data) {
                 show('error', 'エラーが起きました。もう一度読み取ってください。');
                 return;
             }
 
-            const data = await response.json();
-            const ok = response.ok && data.ok === true;
+            const data = result.data;
+            const ok = result.status === 200 && data.ok === true;
+
+            // 照合できなかったけれど、プレイ中のお客様だった。その場で退店にできるようにする
+            if (!ok && data.checkout?.url) {
+                show('playing', data.checkout.label, `${data.message ?? ''} プレイが終わったら「退店にする」を押してください。`.trim(), data.checkout.url);
+                return;
+            }
+
             // 満台のときは、入店ではなく「到着の記録」になる（data.result が waiting）
             const state = ok ? (data.result === 'waiting' ? 'waiting' : 'entered') : 'error';
             show(state, data.message ?? '照合できませんでした。', data.detail ?? '');

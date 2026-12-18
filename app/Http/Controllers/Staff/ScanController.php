@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Staff;
 use App\Enums\ReservationStatus;
 use App\Exceptions\TicketException;
 use App\Http\Controllers\Controller;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Services\ReservationService;
 use Illuminate\Http\JsonResponse;
@@ -55,7 +56,13 @@ class ScanController extends Controller
         try {
             $reservation = $reservations->checkIn($data['code']);
         } catch (TicketException $e) {
-            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+            // 読み取った人がいまプレイ中なら、その場で「退店にする」を押せるようにする（店舗画面を開かなくて済む）。
+            // 「すでに入店しています」のほか、ほかのゲームに入店しようとして止まったとき（先に退店が要る）もここに来る。
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'checkout' => $this->checkoutOffer($reservations->playingFor($data['code'])),
+            ], 422);
         }
 
         $nickname = $reservation->user->nickname;
@@ -97,5 +104,49 @@ class ScanController extends Controller
             'detail' => $summary,
             'table' => $reservation->table_no,
         ]);
+    }
+
+    /**
+     * 照合の画面から、プレイ中の組を退店にする（会員証QRを読んで「退店にする」を押したとき）。
+     * 店舗画面の「退店」と同じ処理（組の全員が退店になる）。
+     */
+    public function checkOut(Reservation $reservation, ReservationService $reservations): JsonResponse
+    {
+        try {
+            $reservations->checkOut($reservation);
+        } catch (TicketException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        $table = $reservation->tableLabel() !== null && $reservation->game_type->tables() > 1
+            ? "{$reservation->tableLabel()}が空きました。"
+            : '';
+
+        return response()->json([
+            'ok' => true,
+            'result' => 'checked_out',
+            'message' => "{$reservation->id}番 退店しました",
+            'detail' => "{$reservation->game_type->label()}・{$reservation->party_size}名（組の全員）。{$table}店舗画面で次のお客様を呼び出せます。",
+        ]);
+    }
+
+    /**
+     * 照合できなかった人がプレイ中のとき、ポップアップに出す「退店にする」ボタンの中身。プレイ中でなければ null。
+     *
+     * @return array{id: int, url: string, label: string}|null
+     */
+    private function checkoutOffer(?Reservation $playing): ?array
+    {
+        if ($playing === null) {
+            return null;
+        }
+
+        $table = $playing->tableLabel() !== null && $playing->game_type->tables() > 1 ? "・{$playing->tableLabel()}" : '';
+
+        return [
+            'id' => $playing->id,
+            'url' => route('staff.scan.checkout', $playing),
+            'label' => "{$playing->id}番（{$playing->game_type->label()}{$table}・{$playing->party_size}名）をプレイ中です",
+        ];
     }
 }

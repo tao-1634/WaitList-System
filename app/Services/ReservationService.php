@@ -273,6 +273,27 @@ class ReservationService
     }
 
     /**
+     * 照合の画面で読み取った会員証QR（または手入力の整理番号）の人が、いまプレイ中（入店済み・未退店）の整理券。
+     * 照合できなかったとき、その場で「退店にする」を出すために使う。プレイ中でなければ null。
+     * 同行者のQRでも、組の整理券を返す。同時にプレイできるのは1つのゲームだけなので、多くても1枚。
+     */
+    public function playingFor(string $code): ?Reservation
+    {
+        $code = trim($code);
+
+        if (preg_match('/\A[0-9]{1,9}\z/', $code) === 1) {
+            $reservation = Reservation::query()->find((int) $code);
+
+            return $reservation?->status === ReservationStatus::Entering ? $reservation : null;
+        }
+
+        $user = $code === '' ? null : User::query()->where('qr_token', $code)->first();
+
+        return $user?->currentTickets()
+            ->first(fn (Reservation $r) => $r->status === ReservationStatus::Entering);
+    }
+
+    /**
      * プレイ中の組の台を付け替える。店舗画面の「台を変える」用。
      * ほかの組がプレイ中の台を選んだときは、2組の台を入れ替える（その組は、こちらの組が使っていた台になる）。
      *
