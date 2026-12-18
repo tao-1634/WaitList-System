@@ -664,7 +664,7 @@ class HttpTest extends TestCase
 
         $this->postJson('/staff/checkin', ['code' => $guest->qr_token])
             ->assertOk()
-            ->assertJson(['ok' => true, 'message' => 'じろう様 いらっしゃいませ']);
+            ->assertJson(['ok' => true, 'message' => 'じろう様 いらっしゃいませ　台1へどうぞ', 'table' => 1]);
         $this->assertSame(ReservationStatus::Entering, $reservation->fresh()->status);
 
         $this->get('/staff/board')->assertOk()->assertSee('退店');

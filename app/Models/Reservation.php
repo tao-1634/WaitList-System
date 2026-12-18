@@ -28,6 +28,7 @@ class Reservation extends Model
             'arrived_at' => 'datetime',
             'held_at' => 'datetime',
             'checked_in_at' => 'datetime',
+            'table_no' => 'integer',
             'entry_fee' => 'integer',
             'extended_at' => 'datetime',
             'extension_fee' => 'integer',
@@ -137,6 +138,12 @@ class Reservation extends Model
     {
         $this->status = $status;
         $this->active_user_id = $status->isActive() ? $this->user_id : null;
+    }
+
+    /** 台の表示名（例：「台2」）。台が決まっていなければ null。整理番号（「12番」）と見まちがえないように「台」を先に書く */
+    public function tableLabel(): ?string
+    {
+        return $this->table_no === null ? null : "台{$this->table_no}";
     }
 
     /** スタッフが呼び出しを保留した整理券か（順番待ちに戻って、最優先で待っている） */

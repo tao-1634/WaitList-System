@@ -40,6 +40,10 @@
                                             ])
                                             data-player-id="{{ $candidate['id'] }}" data-player-name="{{ $candidate['nickname'] }}">
                                             <span data-check aria-hidden="true" class="hidden">✓</span>
+                                            @if ($candidate['table'])
+                                                {{-- 遊んでいる台。同じ台の人をまとめて選びやすいように、名前の前に出す --}}
+                                                <span class="rounded-lg bg-emerald-600 px-1.5 py-0.5 text-sm font-black text-white ring-1 ring-white/50">台{{ $candidate['table'] }}</span>
+                                            @endif
                                             {{ $candidate['nickname'] }}
                                             <span class="text-xs font-normal">{{ $candidate['playing'] ? 'プレイ中' : '退店済み' }}</span>
                                             {{-- 今回の来店で、もう記録したか。直前（数分以内）に記録した人は目立たせる --}}

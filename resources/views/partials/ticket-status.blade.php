@@ -51,6 +51,10 @@
 
     @case(ReservationStatus::Entering)
         <p class="mt-4 rounded-lg bg-emerald-100 px-4 py-4 text-xl font-black text-emerald-900">プレイ中です。お楽しみください！</p>
+        {{-- 遊んでいる台（台が2つ以上あるゲームだけ。1台なら迷わない） --}}
+        @if ($ticket->tableLabel() !== null && $ticket->game_type->tables() > 1)
+            <p class="ticket-status-message font-bold">あなたの台：{{ $ticket->tableLabel() }}</p>
+        @endif
         @if ($ticket->extended_at)
             <p class="ticket-status-message font-bold">1ゲーム延長しました（追加料金 {{ number_format($ticket->extension_fee) }}円）。</p>
         @endif

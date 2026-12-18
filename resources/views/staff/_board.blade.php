@@ -59,6 +59,35 @@
                         <dd class="text-xl font-black tabular-nums">{{ $lane['waiting']->count() }}<span class="text-sm font-bold text-slate-500">組</span></dd>
                     </div>
                 </dl>
+
+                {{-- 台ごとに、どの組がプレイ中か。押すと下の「プレイ中」のその組へ移動する --}}
+                <ul class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2" aria-label="{{ $game->label() }}の台ごとの状況">
+                    @foreach ($lane['tableMap'] as $no => $atTable)
+                        <li class="min-w-0">
+                            @if ($atTable)
+                                <a href="#playing-{{ $atTable->id }}" class="block h-full rounded-lg bg-emerald-50 px-3 py-2 ring-2 ring-emerald-400 hover:bg-emerald-100">
+                                    <span class="flex items-baseline justify-between gap-2">
+                                        <span class="text-xl font-black">台{{ $no }}</span>
+                                        <span class="text-sm font-bold tabular-nums">{{ $atTable->id }}番</span>
+                                    </span>
+                                    <span class="block truncate text-sm font-bold">{{ collect([$atTable->user])->concat($atTable->companions)->pluck('nickname')->implode('・') }}</span>
+                                    <span class="block text-xs text-slate-600">{{ $atTable->party_size }}名・{{ $atTable->checked_in_at->format('H:i') }} 入店</span>
+                                </a>
+                            @else
+                                <span class="block h-full rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                                    <span class="block text-xl font-black text-slate-500">台{{ $no }}</span>
+                                    <span class="block text-sm font-bold text-slate-500">空き</span>
+                                </span>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+                {{-- プレイ中なのに台が決まっていない組（この表示を入れる前に入店した組など）。下の「台を変える」で選んでもらう --}}
+                @if ($lane['unassigned']->isNotEmpty())
+                    <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 ring-1 ring-amber-300">
+                        ⚠ 台が決まっていない組：{{ $lane['unassigned']->map(fn ($r) => "{$r->id}番")->implode('、') }}。下の「プレイ中」で、遊んでいる台を選んでください。
+                    </p>
+                @endif
             </header>
 
             {{-- 呼び出し中（まだ来ていないお客様。何組いてもよい） --}}
@@ -166,8 +195,15 @@
                 <p class="mt-1 text-xs text-slate-600">プレイが終わったら「退店」を押してください。台が空いて、次のお客様を呼び出せます。</p>
 
                 @forelse ($lane['playing'] as $reservation)
-                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200">
+                    {{-- scroll-mt：上の「台ごとの状況」から飛んできたとき、カードの上が画面の端に隠れないようにする --}}
+                    <div id="playing-{{ $reservation->id }}" class="mt-3 flex scroll-mt-24 flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-3 ring-1 ring-emerald-200 target:ring-4 target:ring-emerald-400">
                         <div class="min-w-0">
+                            {{-- どの台で遊んでいるか。整理番号より先に、大きく出す --}}
+                            @if ($reservation->table_no !== null && $reservation->table_no <= $lane['tables'])
+                                <span class="mr-2 inline-block rounded-lg bg-emerald-600 px-2.5 py-0.5 align-baseline text-2xl font-black text-white">{{ $reservation->tableLabel() }}</span>
+                            @else
+                                <span class="mr-2 inline-block rounded-lg bg-amber-50 px-2.5 py-0.5 align-baseline text-base font-black text-amber-900 ring-2 ring-amber-300">台が未設定</span>
+                            @endif
                             <span class="text-2xl font-black tabular-nums">{{ $reservation->id }}</span>番
                             <span class="ml-1 font-bold">グループ</span>
                             <span class="text-sm text-slate-600">（{{ $reservation->party_size }}名）</span>
@@ -212,6 +248,28 @@
                                 <button type="submit" class="btn btn-checkout">退店</button>
                             </form>
                         </div>
+                        {{-- 台を変える（自動で決まった台とちがう台に案内したとき）。ほかの組がいる台を選ぶと、2組の台を入れ替える --}}
+                        @if ($lane['tables'] > 1 || $reservation->table_no !== 1)
+                            <form method="POST" action="{{ route('staff.table', $reservation) }}" class="flex w-full flex-wrap items-center gap-2"
+                                onsubmit="const o = this.table_no.selectedOptions[0]; return confirm(o.dataset.confirm);">
+                                @csrf
+                                <label class="text-sm font-bold text-slate-600" for="table-{{ $reservation->id }}">ちがう台にいるとき</label>
+                                <select id="table-{{ $reservation->id }}" name="table_no" class="min-h-11 w-auto shrink-0 rounded-lg bg-white px-3 text-base font-bold ring-1 ring-slate-300">
+                                    @foreach ($lane['tableMap'] as $no => $atTable)
+                                        @php
+                                            $swap = $atTable && $atTable->isNot($reservation);
+                                            $confirm = $swap
+                                                ? "{$reservation->id}番を台{$no}にします。台{$no}の{$atTable->id}番は".($reservation->tableLabel() ?? '台が未設定').'になります（入れ替え）。よろしいですか？'
+                                                : "{$reservation->id}番を台{$no}にします。よろしいですか？";
+                                        @endphp
+                                        <option value="{{ $no }}" data-confirm="{{ $confirm }}" @selected($reservation->table_no === $no)>
+                                            台{{ $no }}{{ $swap ? "（{$atTable->id}番と入れ替え）" : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn shrink-0 whitespace-nowrap bg-white text-emerald-900 ring-2 ring-emerald-400 hover:bg-emerald-50">台を変える</button>
+                            </form>
+                        @endif
                         @include('staff._members')
                     </div>
                 @empty

@@ -85,11 +85,17 @@ class ScanController extends Controller
             $summary .= "。料金 {$reservation->entry_fee}円（{$reservation->party_size}名分）をお支払いください";
         }
 
+        // 案内する台（例：「台2へどうぞ」）。大きく出る1行目に入れる。台が1つしかないゲームは迷わないので出さない
+        $table = $reservation->tableLabel() !== null && $reservation->game_type->tables() > 1
+            ? "　{$reservation->tableLabel()}へどうぞ"
+            : '';
+
         return response()->json([
             'ok' => true,
             'result' => 'entered',
-            'message' => "{$nickname} いらっしゃいませ",
+            'message' => "{$nickname} いらっしゃいませ{$table}",
             'detail' => $summary,
+            'table' => $reservation->table_no,
         ]);
     }
 }

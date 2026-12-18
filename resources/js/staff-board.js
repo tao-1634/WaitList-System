@@ -8,8 +8,23 @@ if (board) {
     const url = board.dataset.url;
     const interval = Number(board.dataset.interval) * 1000;
 
+    // 「台を変える」の選択肢を選んでいる途中に中身を差し替えると、選んだ台が元に戻ってしまう。
+    // 選択肢を開いている（フォーカスがある）あいだと、選び直してから少しのあいだは、差し替えを待つ。
+    const EDIT_GRACE_MS = 15000;
+    let editedAt = 0;
+
+    board.addEventListener('change', (event) => {
+        if (event.target instanceof HTMLSelectElement) editedAt = Date.now();
+    });
+
+    function isEditing() {
+        const active = document.activeElement;
+        if (active instanceof HTMLSelectElement && board.contains(active)) return true;
+        return Date.now() - editedAt < EDIT_GRACE_MS;
+    }
+
     async function refresh() {
-        if (document.hidden) return;
+        if (document.hidden || isEditing()) return;
 
         try {
             const response = await fetch(url, {

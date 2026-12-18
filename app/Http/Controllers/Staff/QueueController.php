@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ReservationService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -49,8 +50,9 @@ class QueueController extends Controller
         return $this->run(function () use ($reservation) {
             $entered = $this->reservations->enter($reservation);
             $fee = $entered->entry_fee !== null ? "お客様から料金 {$entered->entry_fee}円（{$entered->party_size}名分）を集金してください。" : '';
+            $table = $entered->tableLabel() !== null ? "{$entered->tableLabel()}にご案内してください。" : '';
 
-            return "{$entered->id}番を入店にしました。{$fee}";
+            return "{$entered->id}番を入店にしました。{$table}{$fee}";
         });
     }
 
@@ -63,6 +65,28 @@ class QueueController extends Controller
             $extended = $this->reservations->extend($reservation);
 
             return "{$extended->id}番を1ゲーム延長しました。お客様から追加料金 {$extended->extension_fee}円（{$extended->party_size}名）を集金してください。";
+        });
+    }
+
+    /**
+     * プレイ中の組の台を付け替える（自動で決まった台とちがう台に案内したとき）。
+     * ほかの組がいる台を選んだら、2組の台を入れ替える。
+     */
+    public function moveTable(Request $request, Reservation $reservation): RedirectResponse
+    {
+        // 数字でない値は 0 にして、サービス側の「1〜台数から選んでください」で止める
+        $tableNo = filter_var($request->input('table_no'), FILTER_VALIDATE_INT) ?: 0;
+
+        return $this->run(function () use ($reservation, $tableNo) {
+            [$moved, $swapped] = $this->reservations->moveTable($reservation, $tableNo);
+
+            if ($swapped !== null) {
+                $swappedTo = $swapped->tableLabel() ?? '台が未設定';
+
+                return "{$moved->id}番を{$moved->tableLabel()}にしました。{$moved->tableLabel()}にいた{$swapped->id}番は{$swappedTo}になりました。";
+            }
+
+            return "{$moved->id}番を{$moved->tableLabel()}にしました。";
         });
     }
 

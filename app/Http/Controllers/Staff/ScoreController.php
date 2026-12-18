@@ -442,7 +442,7 @@ class ScoreController extends Controller
      * それぞれに、今回の来店（入店してから）で記録した回数と、最後に記録した時刻をつける。
      * ほかのスタッフがもう記録したかどうかを、選ぶ前に確かめられるようにするため。
      *
-     * @return Collection<int, array{id: int, nickname: string, playing: bool, recorded: int, last_recorded_at: ?CarbonInterface, recent: bool}>
+     * @return Collection<int, array{id: int, nickname: string, playing: bool, table: ?int, recorded: int, last_recorded_at: ?CarbonInterface, recent: bool}>
      */
     private function candidates(): Collection
     {
@@ -460,10 +460,13 @@ class ScoreController extends Controller
             return collect([$r->user])->concat($r->companions)->map(fn (User $u) => [
                 'user' => $u,
                 'playing' => $playing,
+                // プレイ中の組の台（例：「台2」）。同じ台の人をまとめて選べるように、ボタンに出して台の順に並べる
+                'table' => $playing ? $r->table_no : null,
                 'since' => $r->checked_in_at,
             ]);
         })
-            ->sortByDesc('playing')
+            // プレイ中が先（台の番号の順。台が未設定の組はプレイ中の最後）、そのあと退店した組（新しい順のまま）
+            ->sortBy(fn (array $p) => $p['playing'] ? [0, $p['table'] ?? PHP_INT_MAX] : [1, 0])
             ->unique(fn (array $p) => $p['user']->id)
             ->values();
 
@@ -485,6 +488,7 @@ class ScoreController extends Controller
                 'id' => $p['user']->id,
                 'nickname' => $p['user']->nickname,
                 'playing' => $p['playing'],
+                'table' => $p['table'],
                 'recorded' => $mine->count(),
                 'last_recorded_at' => $last,
                 // 保存するときに「直前に記録があります」と確認が出る人

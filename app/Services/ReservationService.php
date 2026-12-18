@@ -273,6 +273,47 @@ class ReservationService
     }
 
     /**
+     * プレイ中の組の台を付け替える。店舗画面の「台を変える」用。
+     * ほかの組がプレイ中の台を選んだときは、2組の台を入れ替える（その組は、こちらの組が使っていた台になる）。
+     *
+     * @return array{0: Reservation, 1: ?Reservation} 付け替えた組と、入れ替えになった組（いなければ null）
+     */
+    public function moveTable(Reservation $reservation, int $tableNo): array
+    {
+        return DB::transaction(function () use ($reservation, $tableNo) {
+            // 2台の端末で同時に付け替えても、同じ台に2組が入らないように、そのゲームの整理券をまとめてロックする
+            $lane = $this->lockLane($reservation->game_type);
+            $fresh = $lane->firstWhere('id', $reservation->getKey());
+
+            if ($fresh === null || $fresh->status !== ReservationStatus::Entering) {
+                throw new TicketException('プレイ中のお客様ではありません。');
+            }
+
+            $tables = $fresh->game_type->tables();
+            if ($tableNo < 1 || $tableNo > $tables) {
+                throw new TicketException("{$fresh->game_type->label()}の台は1〜{$tables}から選んでください。");
+            }
+
+            if ($fresh->table_no === $tableNo) {
+                return [$fresh, null];
+            }
+
+            $other = $lane->first(fn (Reservation $r) => $r->status === ReservationStatus::Entering
+                && $r->table_no === $tableNo && ! $r->is($fresh));
+
+            if ($other !== null) {
+                $other->table_no = $fresh->table_no;
+                $other->save();
+            }
+
+            $fresh->table_no = $tableNo;
+            $fresh->save();
+
+            return [$fresh, $other];
+        }, self::ATTEMPTS);
+    }
+
+    /**
      * 延長（1ゲームだけ延長する。追加料金あり）。店舗画面の「延長」ボタン用。
      * プレイ中の組だけ、1組1回まで。追加料金（組の人数 × 1人あたりの金額）を一緒に記録する。
      */
@@ -686,7 +727,7 @@ class ReservationService
      * others は「この組の誰かが、ほかのゲームの整理券も持っている」ときの一覧（整理番号 => 説明の文字列のリスト）。
      * 例：ミニゲームをプレイ中の人の、ダーツの順番が来たとき。スタッフが店舗画面で気づけるようにする。
      *
-     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, waiting: Collection<int, Reservation>, nextId: ?int, playingElsewhere: array<int, string>, free: int, canCall: bool, blockedReason: ?string, others: array<int, list<string>>}>
+     * @return Collection<int, array{game: GameType, tables: int, calling: Collection<int, Reservation>, arrived: Collection<int, Reservation>, playing: Collection<int, Reservation>, tableMap: array<int, ?Reservation>, unassigned: Collection<int, Reservation>, waiting: Collection<int, Reservation>, nextId: ?int, playingElsewhere: array<int, string>, free: int, canCall: bool, blockedReason: ?string, others: array<int, list<string>>}>
      */
     public function board(): Collection
     {
@@ -710,13 +751,22 @@ class ReservationService
             $rows = $active->get($game->value, collect());
             $calling = $rows->where('status', ReservationStatus::Calling)->values();
             $arrived = $this->inArrivalOrder($rows->where('status', ReservationStatus::Arrived));
-            $playing = $rows->where('status', ReservationStatus::Entering)->values();
+            // 台の番号の順（台が未設定の組は最後）
+            $playing = $rows->where('status', ReservationStatus::Entering)
+                ->sortBy(fn (Reservation $r) => [$r->table_no ?? PHP_INT_MAX, $r->getKey()])
+                ->values();
             // 呼び出す順（保留した整理券が先）
             $waiting = $this->inCallOrder($rows->where('status', ReservationStatus::Reserved));
             $playingElsewhere = $this->heldPlayingElsewhere($waiting, $game);
             $next = $waiting->first(fn (Reservation $r) => ! isset($playingElsewhere[$r->getKey()]));
 
             $tables = $game->tables();
+
+            // 台ごとに、どの組がプレイ中か（台の番号 => 整理券。空いている台は null）
+            $tableMap = [];
+            for ($no = 1; $no <= $tables; $no++) {
+                $tableMap[$no] = $playing->firstWhere('table_no', $no);
+            }
 
             // 「次を呼び出す」が押せない理由。押せるときは null。
             // 理由を画面に出して、スタッフが「なぜ押せないのか」で迷わないようにする。
@@ -735,7 +785,11 @@ class ReservationService
                 'calling' => $calling,
                 // 来店したが満台だったお客様。到着が早い順。上から「空き」の数だけ入店させられる
                 'arrived' => $arrived,
+                // プレイ中の組（台の番号の順）
                 'playing' => $playing,
+                'tableMap' => $tableMap,
+                // プレイ中なのに台が決まっていない組（この機能を入れる前に入店した組や、台数の設定を減らしたとき）
+                'unassigned' => $playing->filter(fn (Reservation $r) => $r->table_no === null || $r->table_no > $tables)->values(),
                 // 呼び出す順。保留した整理券が先頭に来る
                 'waiting' => $waiting,
                 // 次に「次のお客様を呼び出す」で呼ばれる整理番号（いなければ null）
@@ -848,6 +902,8 @@ class ReservationService
             // 料金のあるゲームは、入店したときの金額（人数 × 1人あたり）を記録する。
             // あとで料金の設定を変えても、過去の記録が変わらないように、金額そのものを残す
             $reservation->entry_fee = $reservation->entryFeeQuote();
+            // 空いている台のうち、番号のいちばん小さい台に案内する（スタッフは店舗画面で付け替えられる）
+            $reservation->table_no = $this->freeTable($lane, $reservation->game_type);
         } elseif ($reservation->status === ReservationStatus::Calling) {
             $reservation->applyStatus(ReservationStatus::Arrived);
             $reservation->arrived_at = now();
@@ -856,6 +912,23 @@ class ReservationService
         $reservation->save();
 
         return $reservation;
+    }
+
+    /**
+     * 空いている台のうち、番号のいちばん小さい台。空いている台がなければ null。
+     * $lane はそのゲームの終わっていない整理券（lockLane でロック済み）。プレイ中の整理券が使っている台を除く。
+     */
+    private function freeTable(Collection $lane, GameType $game): ?int
+    {
+        $used = $lane->where('status', ReservationStatus::Entering)->pluck('table_no')->filter()->all();
+
+        for ($no = 1; $no <= $game->tables(); $no++) {
+            if (! in_array($no, $used, true)) {
+                return $no;
+            }
+        }
+
+        return null;
     }
 
     /**
