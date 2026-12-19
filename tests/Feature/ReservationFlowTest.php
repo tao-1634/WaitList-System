@@ -273,37 +273,44 @@ class ReservationFlowTest extends TestCase
         $this->assertSame([$b3->id], $board['billiards']['waiting']->modelKeys());
     }
 
-    public function test_ミニゲームの整理券は種類が違っても1人1枚まで(): void
+    public function test_ミニゲームの整理券は種類ごとに1枚ずつ持てる(): void
     {
         $user = User::factory()->create();
         $this->service->create($user, GameType::Darts, 1);
-        $this->service->create($user, GameType::Billiards, 1);
+        $this->service->create($user, GameType::TableSoccer, 1);
 
-        // 受け取れるゲームは、もう残っていない（ダーツ・ミニゲームとも持っている）
+        // テーブルサッカーを待ちながら、ビリヤード・エアホッケーも受け取れる
+        $this->assertSame(
+            [GameType::Billiards, GameType::AirHockey],
+            GameType::availableFor($user->currentTickets()->map(fn ($r) => $r->game_type)->all()),
+        );
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($user, GameType::Billiards, 1)->status);
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($user, GameType::AirHockey, 1)->status);
         $this->assertSame([], GameType::availableFor($user->currentTickets()->map(fn ($r) => $r->game_type)->all()));
 
-        $this->expectExceptionObject(new TicketException('すでにミニゲームの整理券をお持ちです。'));
-        $this->service->create($user, GameType::AirHockey, 1);
+        // 同じ種類の2枚目は取れない
+        $this->expectExceptionObject(new TicketException('すでにビリヤードの整理券をお持ちです。'));
+        $this->service->create($user, GameType::Billiards, 1);
     }
 
-    public function test_ミニゲームの同行者はほかの種類の整理券を受け取れず参加もできない(): void
+    public function test_ミニゲームの同行者は同じ種類は受け取れないがほかの種類は受け取れて参加もできる(): void
     {
         $companion = User::factory()->create();
         $billiards = $this->reserve(GameType::Billiards, 2);
         $this->service->join($companion, $billiards);
 
+        // 同じ種類（ビリヤード）は、代表者の整理券で入店する
         try {
-            $this->service->create($companion, GameType::TableSoccer, 1);
-            $this->fail('同行者がほかのミニゲームの整理券を受け取れてしまった');
+            $this->service->create($companion, GameType::Billiards, 1);
+            $this->fail('同行者が同じゲームの整理券を受け取れてしまった');
         } catch (TicketException $e) {
             $this->assertSame(ReservationService::COMPANION_CANNOT_TAKE, $e->getMessage());
         }
+        $this->assertSame('ビリヤードのほかの組に、同行者として参加しています。', $this->service->joinBlockedReason($companion, $this->reserve(GameType::Billiards, 2)));
 
-        // ほかの種類の組にも、同行者として参加できない
-        $hockey = $this->reserve(GameType::AirHockey, 2);
-        $this->assertSame('ミニゲームのほかの組に、同行者として参加しています。', $this->service->joinBlockedReason($companion, $hockey));
-
-        // ダーツの整理券なら受け取れる
+        // ほかの種類なら、自分で受け取れるし、同行者としても参加できる
+        $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::TableSoccer, 1)->status);
+        $this->assertNull($this->service->joinBlockedReason($companion, $this->reserve(GameType::AirHockey, 2)));
         $this->assertSame(ReservationStatus::Reserved, $this->service->create($companion, GameType::Darts, 1)->status);
     }
 

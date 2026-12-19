@@ -24,7 +24,7 @@ class ReservationController extends Controller
      */
     public function create(Request $request, ReceptionHours $reception, ReservationService $reservations): View|RedirectResponse
     {
-        // 整理券は枠（ダーツ／ミニゲーム）ごとに1枚まで。代表者・同行者として関わっている枠のゲームは選べない
+        // 整理券はゲームの種類ごとに1枚まで。代表者・同行者として関わっているゲームは選べない
         // （同行者として組に参加している人は、そのゲームは代表者の整理券で入店する）
         $user = $request->user();
         $games = GameType::availableFor($user->currentTickets()->map(fn ($r) => $r->game_type)->all());

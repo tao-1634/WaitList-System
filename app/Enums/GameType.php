@@ -8,7 +8,9 @@ namespace App\Enums;
  *
  * ミニゲームは、台の種類ごとに別のゲームとして扱う（ビリヤード・テーブルサッカー・エアホッケー）。
  * 種類ごとに順番待ちの列・台数・1組の人数の上限がある。
- * 整理券は「ダーツ」で1枚、「ミニゲーム（どれか1種類）」で1枚まで同時に持てる（group() が同じものは1枚まで）。
+ * 整理券はゲームの種類ごとに1枚まで、同時に持てる（例：ダーツ・ビリヤード・テーブルサッカーを1枚ずつ）。
+ * 2026-12-19 ユーザー決定: ミニゲームも種類が違えば別に持てる（テーブルサッカーを待ちながらビリヤードを予約できる）。
+ * group() は店舗画面・呼び出し画面で「ダーツ」「ミニゲーム」にまとめて見せるためだけに使う。
  *
  * 今年どのゲームを出店するかは .env の TICKET_GAMES で決める（config/ticket.php の games）。
  * 出店しないゲームも、ここからは消さない。DBに残っている過去の整理券を読めるようにするため。
@@ -51,8 +53,8 @@ enum GameType: string
     }
 
     /**
-     * 整理券の「枠」。同じ枠の整理券は、1人1枚まで（代表者・同行者あわせて）。
-     * ダーツの枠と、ミニゲームの枠がある（ダーツを待つあいだに、ミニゲームのどれか1つで遊べる）。
+     * 画面での「まとまり」（ダーツ／ミニゲーム）。店舗画面の列や、呼び出し画面の見出しに使う。
+     * 整理券を何枚持てるかには関係しない（それは sameGroup() で、ゲームの種類ごと）。
      */
     public function group(): string
     {
@@ -66,13 +68,15 @@ enum GameType: string
     }
 
     /**
-     * 同じ枠のゲーム（自分も含む）。「同じ枠の整理券を持っているか」をDBで調べるときに whereIn で使う。
+     * 1人1枚までの範囲に入るゲーム。「同じゲームの整理券を持っているか」をDBで調べるときに whereIn で使う。
+     * ゲームの種類ごとに1枚まで（代表者・同行者あわせて）なので、自分だけ。
+     * （12/18までは、ミニゲーム3種類をまとめて1枚までにしていた）
      *
      * @return list<self>
      */
     public function sameGroup(): array
     {
-        return array_values(array_filter(self::cases(), fn (self $game) => $game->group() === $this->group()));
+        return [$this];
     }
 
     /** 同時にプレイできる組数（台数） */
@@ -151,16 +155,22 @@ enum GameType: string
 
     /**
      * まだ整理券を受け取れる、出店中のゲーム。
-     * 関わっている整理券（代表者・同行者）と同じ枠のゲームは除く（例：ビリヤードを持っていれば、ミニゲームは全部除く）。
+     * 関わっている整理券（代表者・同行者）と同じゲームは除く（例：テーブルサッカーを持っていても、ビリヤードは受け取れる）。
      *
      * @param  list<self>  $held  関わっている整理券のゲーム
      * @return list<self>
      */
     public static function availableFor(array $held): array
     {
-        $heldGroups = array_map(fn (self $game) => $game->group(), $held);
+        return array_values(array_filter(self::enabled(), function (self $game) use ($held) {
+            foreach ($game->sameGroup() as $same) {
+                if (in_array($same, $held, true)) {
+                    return false;
+                }
+            }
 
-        return array_values(array_filter(self::enabled(), fn (self $game) => ! in_array($game->group(), $heldGroups, true)));
+            return true;
+        }));
     }
 
     /**

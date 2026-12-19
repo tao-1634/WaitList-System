@@ -171,12 +171,21 @@ class HttpTest extends TestCase
             ->assertSee('value="billiards"', false)
             ->assertDontSee('value="darts"', false);
 
-        // 両方持ったら、受け取る画面を開いても、マイページに戻される
+        // ビリヤードを持っても、ほかのミニゲーム（テーブルサッカー・エアホッケー）はまだ受け取れる。マイページには残りの種類を名前で出す
         $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])->assertRedirect(route('dashboard'));
         $this->get('/dashboard')->assertOk()
             ->assertSee('ダーツの整理券')
             ->assertSee('ビリヤードの整理券')
-            ->assertDontSee(route('reservations.create'));
+            ->assertSee('テーブルサッカー・エアホッケーの整理券を受け取る')
+            ->assertSee(route('reservations.create'));
+        $this->get('/reservations/create')->assertOk()
+            ->assertSee('value="table_soccer"', false)
+            ->assertDontSee('value="billiards"', false);
+
+        // 全部持ったら、受け取る画面を開いても、マイページに戻される
+        $this->post('/reservations', ['game_type' => 'table_soccer', 'party_size' => 1])->assertRedirect(route('dashboard'));
+        $this->post('/reservations', ['game_type' => 'air_hockey', 'party_size' => 1])->assertRedirect(route('dashboard'));
+        $this->get('/dashboard')->assertOk()->assertDontSee(route('reservations.create'));
         $this->get('/reservations/create')
             ->assertRedirect(route('dashboard'))
             ->assertSessionHasErrors('ticket');
@@ -602,10 +611,12 @@ class HttpTest extends TestCase
 
         // 同じゲームの2枚目は取れない
         $this->post('/reservations', ['game_type' => 'billiards', 'party_size' => 1])->assertSessionHasErrors('ticket');
-        // ミニゲームは、種類が違っても2枚目は取れない
-        $this->post('/reservations', ['game_type' => 'air_hockey', 'party_size' => 1])
-            ->assertSessionHasErrors(['ticket' => 'すでにミニゲームの整理券をお持ちです。']);
         $this->assertSame(1, Reservation::count());
+        // ミニゲームでも、種類が違えば受け取れる（ビリヤードを待ちながらエアホッケー）
+        $this->get('/reservations/create')->assertOk()->assertSee('エアホッケー')->assertDontSee('value="billiards"', false);
+        $this->post('/reservations', ['game_type' => 'air_hockey', 'party_size' => 1])->assertRedirect(route('dashboard'));
+        $this->assertSame(2, Reservation::count());
+        $this->post('/reservations/cancel', ['game_type' => 'air_hockey'])->assertRedirect(route('dashboard'));
 
         // ゲームを指定しない取り消しは、何もしない
         $this->post('/reservations/cancel')->assertSessionHasErrors('ticket');

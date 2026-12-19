@@ -201,8 +201,15 @@
         --}}
         @if ($availableGames)
             @php
-                // ミニゲームは種類が多いので、まとめて「ミニゲーム」と出す（例：「ダーツ・ミニゲーム」）
-                $availableNames = implode('・', array_values(array_unique(array_map(fn ($g) => $g->groupLabel(), $availableGames))));
+                // ミニゲームの種類が全部まだ受け取れるときは、まとめて「ミニゲーム」と出す（例：「ダーツ・ミニゲーム」）。
+                // どれかを持っているときは、残りの種類を名前で出す（例：「ビリヤード・エアホッケー」）
+                $enabledGames = \App\Enums\GameType::enabled();
+                $availableNames = implode('・', array_values(array_unique(array_map(function ($g) use ($availableGames, $enabledGames) {
+                    $sameKind = array_filter($enabledGames, fn ($e) => $e->group() === $g->group());
+                    $allAvailable = count(array_filter($sameKind, fn ($e) => in_array($e, $availableGames, true))) === count($sameKind);
+
+                    return $allAvailable ? $g->groupLabel() : $g->label();
+                }, $availableGames))));
             @endphp
             <section class="dashboard-card queue-card" aria-labelledby="reserve-title">
                 <div class="dashboard-card-heading">
