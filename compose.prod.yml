@@ -1,0 +1,64 @@
+# 本番（・本番と同じ形でのテスト）用のDocker構成。開発用の compose.yml とは別物。
+#   app   … PHP-FPM（Laravel）
+#   web   … Caddy（HTTPS・CSSやJSの配信）。外に出すのは、ここの 80番 と 443番 だけ
+#   mysql … MySQL 8.0。外からはつながらない（app からだけ使う）
+#
+# 使い方は DEPLOY.md を参照。コマンドは docker/prod/compose.sh から実行する。
+# 設定（パスワードなど）は .env.production から読む。このファイルには書かない。
+
+name: waitlist-prod
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: docker/prod/Dockerfile
+            target: app
+        env_file: .env.production
+        restart: unless-stopped
+        depends_on:
+            mysql:
+                condition: service_healthy
+
+    web:
+        build:
+            context: .
+            dockerfile: docker/prod/Dockerfile
+            target: web
+        # ip（IPアドレスで開く・自己署名証明書）か domain（ドメインで開く・正式な証明書）か
+        command: caddy run --config /etc/caddy/${CADDY_MODE:-ip}.Caddyfile --adapter caddyfile
+        environment:
+            SERVER_IP: ${SERVER_IP:-}
+            DOMAIN: ${DOMAIN:-}
+        ports:
+            - '80:80'
+            - '443:443'
+        volumes:
+            # 証明書を、コンテナを作り直しても残す（作り直すたびに取り直すと、発行の回数制限に当たる）
+            - 'caddy-data:/data'
+            - 'caddy-config:/config'
+        restart: unless-stopped
+        depends_on:
+            - app
+
+    mysql:
+        image: 'mysql:8.0'
+        environment:
+            MYSQL_DATABASE: '${DB_DATABASE:-waitlist}'
+            MYSQL_USER: '${DB_USERNAME:-waitlist}'
+            MYSQL_PASSWORD: '${DB_PASSWORD:?.env.production の DB_PASSWORD を設定してください}'
+            MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        volumes:
+            - 'mysql-data:/var/lib/mysql'
+            - './docker/prod/mysql.cnf:/etc/mysql/conf.d/zz-app.cnf:ro'
+        healthcheck:
+            test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent']
+            interval: 5s
+            timeout: 5s
+            retries: 30
+        restart: unless-stopped
+
+volumes:
+    mysql-data:
+    caddy-data:
+    caddy-config:

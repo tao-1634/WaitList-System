@@ -1,0 +1,12 @@
+// 各ファイルは「自分が担当する要素がページにあるときだけ」動く。
+import './clock';
+import './dashboard';
+import './party-size';
+import './password-toggle';
+import './staff-board';
+import './staff-scan';
+import './staff-score';
+import './staff-dart-pad';
+import './ranking-screen';
+import './calls-screen';
+import './darts-display';

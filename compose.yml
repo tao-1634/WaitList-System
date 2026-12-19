@@ -1,0 +1,68 @@
+# 開発用のDocker構成。
+#   app   … PHP 8.3 ＋ Composer ＋ Node.js。Laravelの開発サーバーが動く
+#   mysql … MySQL 8.0
+#   https … Caddy。タブレットのカメラを使うための、開発用のHTTPS（https://PCのIPアドレス:8443）
+#
+# 使い方は README.md の「Dockerで動かす」を参照。
+# DBの名前・ユーザー名・パスワードは、同じフォルダの .env から読み込む。
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        ports:
+            # 自分のPCの 8000番 → コンテナの 8000番
+            - '${APP_PORT:-8000}:8000'
+        volumes:
+            # PCのこのフォルダを、コンテナの中からそのまま使う（編集がすぐ反映される）
+            - '.:/var/www/html'
+            # vendor（PHPのライブラリ。数千ファイル）だけは、PCのフォルダではなくDockerの中に置く。
+            # WindowsのフォルダをDockerから読むのは遅く、ここが画面の表示を遅くする原因になるため。
+            # そのため、PC側の vendor フォルダは空（または古いまま）になる。
+            - 'vendor-data:/var/www/html/vendor'
+        environment:
+            # 開発サーバーが同時にさばけるリクエスト数（画面の自動更新が重ならないように）
+            PHP_CLI_SERVER_WORKERS: 4
+            # https コンテナ（Caddy）が付ける「元はHTTPSでした」という情報を信用する。
+            # これがないと、HTTPSのページの中にHTTPのURLが混ざって、CSSが読み込まれない。
+            TRUSTED_PROXIES: '*'
+        depends_on:
+            mysql:
+                # MySQLが接続を受け付けられる状態になってから、app を起動する
+                condition: service_healthy
+
+    https:
+        image: 'caddy:2-alpine'
+        ports:
+            # 自分のPCの 8443番 → コンテナの 443番（HTTPSの標準の番号）
+            - '${APP_HTTPS_PORT:-8443}:443'
+        volumes:
+            - './docker/Caddyfile:/etc/caddy/Caddyfile:ro'
+            # 作った証明書を、コンテナを消しても残るようにする
+            - 'caddy-data:/data'
+        depends_on:
+            - app
+
+    mysql:
+        image: 'mysql:8.0'
+        environment:
+            MYSQL_DATABASE: '${DB_DATABASE:-waitlist}'
+            MYSQL_USER: '${DB_USERNAME:-waitlist}'
+            # パスワードはこのファイルに書かない。.env に自分で決めた値を入れる。
+            MYSQL_PASSWORD: '${DB_PASSWORD:?.env の DB_PASSWORD に、自分で決めたパスワードを入れてください}'
+            # 管理者(root)のパスワードはランダムに作らせる（開発では使わない）
+            MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        volumes:
+            # DBの中身を、コンテナを消しても残るようにする
+            - 'mysql-data:/var/lib/mysql'
+        healthcheck:
+            test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent']
+            interval: 5s
+            timeout: 5s
+            retries: 30
+
+volumes:
+    mysql-data:
+    vendor-data:
+    caddy-data:

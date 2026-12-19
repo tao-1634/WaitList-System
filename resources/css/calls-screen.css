@@ -1,0 +1,294 @@
+/*
+ * 店の外のiPadに映す、呼び出し中の番号の画面（calls-screen.blade.php）。
+ * 離れた所からでも読めるように、大きさは画面の短い辺（vmin）に合わせる。
+ * 横向きは「ダーツ｜ミニゲーム」を左右に、縦向きは上下に並べる。どちらも1画面に収まり、スクロールしない。
+ * 色は「呼び出し中」の決まり（紺の地＋黄色の太枠・黄色の文字）に合わせる。角丸は var(--radius-ui)。
+ */
+.cs-body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(0, 198, 225, 0.14), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(255, 230, 0, 0.08), transparent 40%),
+    var(--bg, #1c2233);
+  color: var(--ink, #f3f5fa);
+  font-family: var(--font-sans);
+  overflow: hidden;
+  /* 長押しで文字が選択されたり、メニューが出たりしないようにする（触られても表示が崩れないように） */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.cs-screen {
+  --u: 1vmin;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--u) * 2.5);
+  height: 100vh;
+  height: 100dvh;
+  padding:
+    max(calc(var(--u) * 3.5), env(safe-area-inset-top))
+    max(calc(var(--u) * 4), env(safe-area-inset-right))
+    max(calc(var(--u) * 3), env(safe-area-inset-bottom))
+    max(calc(var(--u) * 4), env(safe-area-inset-left));
+}
+
+/* ---- 上：見出しと更新時刻 ---- */
+.cs-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(var(--u) * 3);
+}
+
+.cs-eyebrow {
+  margin: 0;
+  color: var(--accent, #ffe600);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.cs-title {
+  margin: calc(var(--u) * 0.4) 0 0;
+  white-space: nowrap; /* 縦向きで「番号」の途中で折り返さない（右のボタンのほうを縦に積む） */
+  font-size: calc(var(--u) * 6);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.cs-header-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--u) * 1.2);
+}
+
+.cs-updated {
+  margin: 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cs-updated span {
+  color: var(--ink, #f3f5fa);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- まん中：ダーツ・ミニゲームの枠 ---- */
+.cs-groups {
+  display: grid;
+  grid-auto-flow: row;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(var(--u) * 2.5);
+  min-height: 0;
+}
+
+/* 縦向き：ダーツ（1種類）は低め、ミニゲーム（3種類）は高めにする */
+.cs-groups[data-groups='2'] {
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* 横向き：左右に並べる */
+@media (orientation: landscape) {
+  .cs-groups[data-groups='2'] {
+    grid-auto-flow: column;
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.cs-group {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: calc(var(--u) * 2.5);
+  border-radius: var(--radius-ui);
+  background: var(--surface, #303b58);
+}
+
+.cs-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  margin: 0 0 calc(var(--u) * 1.5);
+  font-size: calc(var(--u) * 4.4);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.cs-group-title small {
+  color: var(--primary, #00c6e1);
+  font-size: 0.5em;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+}
+
+.cs-lanes {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(var(--u) * 1.5);
+  flex: 1;
+  min-height: 0;
+}
+
+.cs-lane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ミニゲームの種類（ビリヤードなど）。種類ごとに、くぼんだ枠に入れる */
+.cs-lanes:not([data-lanes='1']) .cs-lane {
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8);
+  border-radius: var(--radius-ui);
+  background: var(--surface-sunken, #283149);
+}
+
+.cs-lane-title {
+  margin: 0 0 calc(var(--u) * 1);
+  color: var(--ink-soft, #dce0ea);
+  font-size: calc(var(--u) * 2.8);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.cs-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: calc(var(--u) * 1.4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 番号。紺の地＋黄色の太枠＋黄色の数字（サイトの「呼び出し中」と同じ見た目） */
+.cs-number {
+  box-sizing: border-box;
+  min-width: 2.4em;
+  padding: 0.12em 0.35em;
+  border-radius: var(--radius-ui);
+  background: var(--notice-bg, #262e46);
+  box-shadow: inset 0 0 0 calc(var(--u) * 0.5) #ffd60a;
+  color: #ffd60a;
+  font-size: calc(var(--u) * 6.5);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* ダーツは1種類だけなので、番号をもっと大きくする */
+.cs-lanes[data-lanes='1'] .cs-number {
+  font-size: calc(var(--u) * 11);
+}
+
+/* 新しく呼んだ番号は、しばらく光らせる（calls-screen.js が付ける） */
+.cs-number.cs-new {
+  animation: cs-flash 1.2s ease-in-out 6;
+}
+
+@keyframes cs-flash {
+  0%, 100% { background-color: var(--notice-bg, #262e46); color: #ffd60a; }
+  50% { background-color: #ffd60a; color: #1c2233; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-number.cs-new { animation: none; }
+}
+
+.cs-none {
+  margin: 0;
+  color: var(--muted, #b8c0d4);
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 700;
+}
+
+.cs-numbers[hidden],
+.cs-none[hidden],
+.cs-error[hidden],
+.cs-fullscreen[hidden] {
+  display: none;
+}
+
+/* ---- 下：ご案内とエラー ---- */
+.cs-footer {
+  display: grid;
+  gap: calc(var(--u) * 1.2);
+}
+
+.cs-guide {
+  margin: 0;
+  color: var(--ink-soft, #dce0ea);
+  font-size: calc(var(--u) * 2.4);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.cs-error {
+  margin: 0;
+  padding: calc(var(--u) * 1.2);
+  border-radius: var(--radius-ui);
+  background: var(--danger-bg, #3f2430);
+  color: var(--danger-text, #ff8f8f);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* 見出しの右のボタン（音をオン・全画面） */
+.cs-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 1.2);
+}
+
+/* 音をオンにするボタン。押すまで目立たせる（黄色）。オンになったら「音：オン」の表示に変わる */
+.cs-sound {
+  padding: 0.6em 1.2em;
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: #ffd60a;
+  color: #1c2233;
+  font: inherit;
+  font-size: calc(var(--u) * 2);
+  font-weight: 800;
+  cursor: pointer;
+  animation: cs-attention 1.6s ease-in-out infinite;
+}
+
+.cs-sound[data-on] {
+  background: var(--surface, #303b58);
+  color: var(--success-text, #7ce08f);
+  animation: none;
+  pointer-events: none;
+}
+
+@keyframes cs-attention {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 10, 0.6); }
+  50% { box-shadow: 0 0 0 calc(var(--u) * 0.8) rgba(255, 214, 10, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-sound { animation: none; }
+}
+
+/* 全画面にするボタン（全画面にしたら消える） */
+.cs-fullscreen {
+  padding: 0.6em 1.2em;
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--primary, #00c6e1);
+  color: var(--on-primary, #1c2233);
+  font: inherit;
+  font-size: calc(var(--u) * 2);
+  font-weight: 800;
+  cursor: pointer;
+}
